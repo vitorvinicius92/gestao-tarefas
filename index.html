@@ -4,15 +4,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#111c30">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon-v2.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="TaskVini">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32-v2.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192-v2.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>TaskVini — Gestão Inteligente de Tarefas</title>
 </head><body><div id="sr-desc" class="sr-only">TaskVini, aplicativo de gestão inteligente de tarefas e prioridades para líderes e liderados, conectado a um banco de dados real via Supabase, com login, organograma por equipes, farol de prazos, performance, avaliação por pontos e central de notificações.</div>
@@ -1118,7 +1118,7 @@ function renderShell(cu, activeKey, pageTitle, contentHtml){
   return `
   <div class="app-shell">
     <nav class="side-nav ${STATE.navOpen?'open':''}" aria-label="Menu principal">
-      <div class="workspace-brand"><img class="workspace-symbol marca-selo" src="icon-192.png" alt="" width="36" height="36" /><div><strong>TASKVINI</strong><span>GESTÃO INTELIGENTE DE TAREFAS</span></div></div>
+      <div class="workspace-brand"><img class="workspace-symbol marca-selo" src="icon-192-v2.png" alt="" width="36" height="36" /><div><strong>TASKVINI</strong><span>GESTÃO INTELIGENTE DE TAREFAS</span></div></div>
       <div class="side-nav-items">
         ${grupos.map(g => `<div class="side-nav-group">
           <p class="side-nav-group-title">${esc(g.titulo)}</p>
@@ -1315,7 +1315,7 @@ function renderAuthHero(){
     <span class="auth-gear-bg auth-gear-3">&#9881;</span>
     <div class="auth-hero-inner">
     <div class="row" style="gap:12px;margin-bottom:22px;">
-      <img src="icon-192.png" alt="" width="54" height="54" style="width:54px;height:54px;border-radius:15px;flex:0 0 auto;" />
+      <img src="icon-192-v2.png" alt="" width="54" height="54" style="width:54px;height:54px;border-radius:15px;flex:0 0 auto;" />
       <span style="font-size:25px;font-weight:800;letter-spacing:-.02em;">TASKVINI</span>
     </div>
     <p style="font-size:16px;color:#cfe0ee;margin:0 0 20px;">Gestão inteligente de tarefas — engenharia, organização e <span style="color:var(--brand-gold);font-weight:700;">performance</span> em um só lugar.</p>
@@ -4764,7 +4764,7 @@ function renderLogin(){
 }
 function renderLoginForm(){
   return `
-    <img src="icon-192.png" alt="TaskVini" width="48" height="48" style="width:48px;height:48px;border-radius:14px;display:block;margin:0 auto 14px;" />
+    <img src="icon-192-v2.png" alt="TaskVini" width="48" height="48" style="width:48px;height:48px;border-radius:14px;display:block;margin:0 auto 14px;" />
     <h1 style="text-align:center;margin-bottom:4px;">Acesse sua conta</h1>
     <p class="muted-text" style="text-align:center;margin-bottom:22px;">Gerencie equipes, prazos e resultados com clareza.</p>
     <label class="field-label">E-mail</label>
