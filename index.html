@@ -594,6 +594,7 @@ let STATE = {
   cadDiasAbertos: {},
   cadRascunhoOferta: true,
   ntTituloPreset: "",
+  aposLoginIrPara: null,
   mindmapFocoId: null,
   mindmapDonoId: null,
   mindmapBusca: "",
@@ -668,6 +669,17 @@ function loadCachedData(){
 }
 
 // ---------- DATA LOADING ----------
+// Só as salas são públicas agora. O organograma passou a exigir login:
+// com mais de uma empresa no banco, nome, cargo e hierarquia de todo mundo
+// não podem ficar abertos a quem tiver o link.
+async function loadPublicSalas(){
+  const [sal, ag] = await Promise.all([
+    sb.from("salas_reuniao").select("*"),
+    sb.from("vw_agenda_salas").select("*")
+  ]);
+  if(!sal.error) DB.salas = sal.data || [];
+  if(!ag.error) DB.agendaPublica = ag.data || [];
+}
 async function loadPublicOrg(){
   const [u, eq, es, sal, ag] = await Promise.all([
     sb.from("usuarios").select("*"),
@@ -1321,8 +1333,6 @@ function renderWeeklyChart(cu){
 }
 
 function renderAuthHero(){
-  const totalPessoas = DB.usuarios.filter(u=>u.ativo!==false).length;
-  const totalEquipes = DB.equipes.length;
   return `<div class="auth-hero">
     <span class="auth-gear-bg auth-gear-1">&#9881;</span>
     <span class="auth-gear-bg auth-gear-2">&#9881;</span>
@@ -1339,8 +1349,7 @@ function renderAuthHero(){
       <span class="auth-badge">&#127942; Resultados</span>
     </div>
     <div class="auth-stats">
-      <div class="auth-stat-card"><div style="font-size:22px;font-weight:800;">${totalPessoas}</div><p style="margin:0;font-size:12px;color:#a9c1d6;">colaborador(es) cadastrado(s)</p></div>
-      <div class="auth-stat-card"><div style="font-size:22px;font-weight:800;">${totalEquipes}</div><p style="margin:0;font-size:12px;color:#a9c1d6;">equipe(s) ativa(s)</p></div>
+      <div class="auth-stat-card"><div style="font-size:15px;font-weight:800;">Equipes, prazos e indicadores</div><p style="margin:0;font-size:12px;color:#a9c1d6;">num lugar só, com acesso por contrato</p></div>
     </div>
   </div></div>`;
 }
@@ -1356,8 +1365,7 @@ function togglePasswordVisibility(inputId, btn){
 function renderMenu(){
   return renderAuthShell();
 }
-async function openOrgFromMenu(){ await loadPublicOrg(); go("org"); }
-async function openSalasFromMenu(){ await loadPublicOrg(); go("salaspublico"); }
+async function openSalasFromMenu(){ await loadPublicSalas(); go("salaspublico"); }
 
 function getCargoIcon(cargo){
   const c = (cargo||"").toLowerCase();
@@ -4787,7 +4795,6 @@ function renderLoginForm(){
     <div class="input-icon-wrap"><span class="icon-left">&#128274;</span><input id="login-senha" type="password" placeholder="Sua senha" /><button type="button" class="icon-right" onclick="togglePasswordVisibility('login-senha', this)" aria-label="Mostrar senha">&#128065;</button></div>
     <button class="btn-cta" style="margin:8px 0 14px;" onclick="doLogin()" ${STATE.busy?'disabled':''}>${STATE.busy?'Entrando…':'Entrar &#8594;'}</button>
     <div class="auth-divider">ou</div>
-    <button style="width:100%;margin-bottom:8px;" onclick="openOrgFromMenu()"><span style="margin-right:6px;">&#9776;</span>Consultar organograma</button>
     <button style="width:100%;margin-bottom:14px;" onclick="openSalasFromMenu()"><span style="margin-right:6px;">&#127970;</span>Calendário das salas de reunião</button>
     <p style="text-align:center;font-size:13px;">Ainda não tem acesso? <button class="link-btn" onclick="STATE.authMode='signup';render()">Criar conta</button></p>
   `;
@@ -4898,6 +4905,7 @@ async function afterLogin(session){
   SESSION = session;
   await loadAll();
   STATE.currentUserId = session.user.id;
+  if(STATE.aposLoginIrPara){ STATE.screen = STATE.aposLoginIrPara; STATE.aposLoginIrPara = null; }
   if(!getUser(STATE.currentUserId)){
     toast("Seu perfil ainda está sendo criado, tente novamente em instantes.");
   }
@@ -6468,26 +6476,23 @@ async function resolverImpedimento(taskId){
   const rota = (location.hash || "").replace("#", "").toLowerCase();
   if(rota === "salas" || rota === "reunioes"){
     try{
-      await loadPublicOrg();
+      await loadPublicSalas();
       STATE.screen = "salaspublico";
       render();
       return;
     }catch(e){ /* sem conexão: segue o fluxo normal */ }
   }
+  // #org deixou de ser público: quem chegar por esse atalho cai no login
+  // e é levado ao organograma depois de entrar.
   if(rota === "org" || rota === "organograma"){
-    try{
-      await loadPublicOrg();
-      STATE.screen = "org";
-      render();
-      return;
-    }catch(e){ /* sem conexão: segue o fluxo normal */ }
+    STATE.aposLoginIrPara = "org";
   }
   if(rota.indexOf("tarefa=") === 0) deepLinkTaskId = rota.slice(7);
   try{
     const { data: { session }, error } = await sb.auth.getSession();
     if(error) throw error;
     if(session){ await afterLogin(session); }
-    else{ await loadPublicOrg(); STATE.screen = "menu"; render(); }
+    else{ STATE.screen = "menu"; render(); }
   }catch(err){
     const cachedUserId = (() => { try{ return localStorage.getItem("gt_last_user_id"); }catch(e){ return null; } })();
     if(cachedUserId && loadCachedData() && getUser(cachedUserId)){
