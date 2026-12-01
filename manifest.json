@@ -1,11 +1,11 @@
 {
-  "name": "Gestão de Tarefas",
-  "short_name": "Tarefas",
-  "description": "Gestão de tarefas e prioridades para líderes e liderados",
+  "name": "TaskVini — Gestão Inteligente de Tarefas",
+  "short_name": "TaskVini",
+  "description": "Gestão inteligente de tarefas e prioridades para líderes e liderados",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#111c30",
+  "background_color": "#071529",
   "theme_color": "#111c30",
   "orientation": "portrait-primary",
   "icons": [
