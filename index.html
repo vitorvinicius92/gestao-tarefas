@@ -95,6 +95,7 @@
   .side-nav-footer{border-top:1px solid rgba(255,255,255,.1);padding-top:8px;margin-top:6px;flex-shrink:0;}
   .side-nav-empresa{display:flex;flex-direction:column;gap:3px;padding:9px 12px;margin:6px 2px 2px;border-radius:9px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.09);}
   .side-nav-empresa-rotulo{font-size:8.5px;font-weight:800;letter-spacing:1.5px;color:var(--nav-muted);}
+  .side-nav-contrato{font-size:11px;font-weight:600;color:var(--nav-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .side-nav-empresa-nome{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .side-nav-empresa-nome .ico{flex:0 0 auto;opacity:.85;}
   .side-nav-user{display:flex;align-items:center;gap:10px;padding:10px 11px 2px;}
@@ -160,7 +161,8 @@
   .kanban-vermais{width:100%;margin-top:2px;color:var(--text-2);font-size:12.5px;}
   /* cartão de tarefa */
   .task-card-titulo{font-size:14px;font-weight:600;margin:0 0 4px;color:var(--text);line-height:1.35;}
-  .task-card-contexto{font-size:12.5px;color:var(--text-2);margin:0 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .task-card-contrato{font-weight:700;color:var(--brand-blue);}
+.task-card-contexto{font-size:12.5px;color:var(--text-2);margin:0 0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .task-card-rodape{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
   .task-card-prazo{font-family:var(--mono);font-size:11.5px;color:var(--text-2);}
   .task-card-prio{font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--surface-2);color:var(--text-2);}
@@ -325,7 +327,12 @@
   .mm-node-texto{display:block;max-width:100%;}
   .mm-node-barra{display:block;width:100%;height:5px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;}
   .mm-node-barra > span{display:block;height:100%;background:#fff;border-radius:3px;}
-  /* Caderno de anotações */
+  .ec-empresa{border:1px solid var(--border);border-radius:11px;padding:14px;margin-bottom:12px;background:var(--surface-2);}
+.ec-lista{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;}
+.ec-lista li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;}
+.ec-nome{font-weight:700;flex:1 1 150px;min-width:0;}
+.ec-inativo{text-decoration:line-through;opacity:.6;}
+/* Caderno de anotações */
 .cad-oferta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--border);}
 .cad-escrever{background:var(--surface-2);border:1px solid var(--border);border-radius:11px;padding:14px;}
 .cad-seletor{display:flex;gap:7px;flex-wrap:wrap;}
@@ -560,7 +567,7 @@ const SUPABASE_URL = "https://werchlgurtcsivgkhyqg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_pckkUzxE7uGvW2mpezmPnw_F5JBiAYH";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true } });
 
-let DB = { usuarios: [], tarefas: [], comentarios: [], notificacoes: [], temas: [], categorias: [], criterios: [], avaliacoes: [], avaliacoesNotas: [], equipes: [], especialidades: [], ferias: [], historico: [], escalas: [], subtarefas: [], reprogramacoes: [], mensagens: [], mapasMentais: [], cancelamentos: [], reunioes: [], salas: [], agendaPublica: [], notas: [] };
+let DB = { usuarios: [], tarefas: [], comentarios: [], notificacoes: [], temas: [], categorias: [], criterios: [], avaliacoes: [], avaliacoesNotas: [], equipes: [], especialidades: [], ferias: [], historico: [], escalas: [], subtarefas: [], reprogramacoes: [], mensagens: [], mapasMentais: [], cancelamentos: [], reunioes: [], salas: [], agendaPublica: [], notas: [], empresas: [], contratos: [] };
 let SESSION = null;
 let deviosChart = null;
 let STATE = {
@@ -695,7 +702,7 @@ async function loadPublicOrg(){
   if(!es.error) DB.especialidades = es.data || [];
 }
 async function loadAll(){
-  const [u,t,c,n,tm,ci,ca,av,avn,eq,es,fe,hi,esc_,sub,rep,msg,mm,scl,reu,sal,nts] = await Promise.all([
+  const [u,t,c,n,tm,ci,ca,av,avn,eq,es,fe,hi,esc_,sub,rep,msg,mm,scl,reu,sal,nts,emp,ctr] = await Promise.all([
     sb.from("usuarios").select("*"),
     sb.from("tarefas").select("*"),
     sb.from("comentarios_tarefa").select("*"),
@@ -717,7 +724,9 @@ async function loadAll(){
     sb.from("solicitacoes_cancelamento").select("*"),
     sb.from("reunioes").select("*"),
     sb.from("salas_reuniao").select("*"),
-    sb.from("notas").select("*").order("data", { ascending:false }).order("criado_em", { ascending:false })
+    sb.from("notas").select("*").order("data", { ascending:false }).order("criado_em", { ascending:false }),
+    sb.from("empresas").select("*").order("nome"),
+    sb.from("contratos").select("*").order("nome")
   ]);
   if(!u.error) DB.usuarios = u.data || DB.usuarios;
   if(!t.error) DB.tarefas = t.data || DB.tarefas;
@@ -741,6 +750,8 @@ async function loadAll(){
   if(!reu.error) DB.reunioes = reu.data || DB.reunioes;
   if(!sal.error) DB.salas = sal.data || DB.salas;
   if(!nts.error) DB.notas = nts.data || DB.notas;
+  if(!emp.error) DB.empresas = emp.data || DB.empresas;
+  if(!ctr.error) DB.contratos = ctr.data || DB.contratos;
   rankingCache = {};
   cacheDataLocally();
 }
@@ -1096,11 +1107,25 @@ function icone(nome, tamanho){
   return `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
 }
 
-// Empresa ativa do app. Hoje é fixa; quando houver cadastro de várias
-// empresas, é só esta função passar a ler do banco (ou do usuário logado).
-const EMPRESAS = [{ id:"plangecon", nome:"Plangecon", ativa:true }];
+// Empresa e contrato de quem está logado, lidos do banco.
 function empresaAtual(){
-  return EMPRESAS.find(e => e.ativa) || EMPRESAS[0];
+  const cu = currentUser();
+  const e = cu && DB.empresas.find(x => x.id === cu.empresa_id);
+  return e || { nome: "—" };
+}
+function contratoDe(id){ return DB.contratos.find(c => c.id === id) || null; }
+function contratoAtual(){
+  const cu = currentUser();
+  if(!cu) return null;
+  if(cu.is_mestre) return null;              // mestre não é de contrato nenhum
+  if(cu.corporativo) return null;            // corporativo também não
+  return contratoDe(cu.contrato_id);
+}
+// Quem enxerga mais de um contrato precisa saber de qual é cada item.
+function mostraContrato(cu){ return !!(cu && (cu.is_mestre || cu.corporativo)); }
+function nomeContratoCurto(id){
+  const c = contratoDe(id);
+  return c ? c.nome : "";
 }
 function renderShell(cu, activeKey, pageTitle, contentHtml){
   const hasTeam = getDirectReports(cu.id).length > 0;
@@ -1153,6 +1178,9 @@ function renderShell(cu, activeKey, pageTitle, contentHtml){
         <div class="side-nav-empresa">
           <span class="side-nav-empresa-rotulo">EMPRESA</span>
           <span class="side-nav-empresa-nome">${icone("estrutura",15)}${esc(empresaAtual().nome)}</span>
+          ${(() => { const c = contratoAtual();
+            if(c) return `<span class="side-nav-contrato">${esc(c.nome)}</span>`;
+            return mostraContrato(cu) ? `<span class="side-nav-contrato">Todos os contratos</span>` : ""; })()}
         </div>
         <div class="side-nav-user">
           ${avatarHtml(cu,34)}
@@ -2619,12 +2647,135 @@ async function submitAcao(userId){
   loadAll();
 }
 
+// ---------- Empresas e contratos (só o mestre) ----------
+function renderEmpresasContratos(cu){
+  if(!ehMestre(cu)) return "";
+  const empresas = DB.empresas.slice().sort((a,b) => a.nome.localeCompare(b.nome));
+  const pessoas = DB.usuarios.filter(u => u.ativo !== false).sort((a,b) => a.nome.localeCompare(b.nome));
+
+  const linhasContrato = (emp) => {
+    const cts = DB.contratos.filter(c => c.empresa_id === emp.id).sort((a,b) => a.nome.localeCompare(b.nome));
+    if(!cts.length) return `<p class="muted-text" style="margin:6px 0 0;">Nenhum contrato ainda.</p>`;
+    return `<ul class="ec-lista">${cts.map(c => {
+      const qtd = DB.usuarios.filter(u => u.contrato_id === c.id && u.ativo !== false).length;
+      return `<li>
+        <span class="ec-nome ${c.ativo===false?'ec-inativo':''}">${esc(c.nome)}</span>
+        ${c.cliente ? `<span class="muted-text">${esc(c.cliente)}</span>` : ""}
+        <span class="muted-text">${qtd === 1 ? "1 pessoa" : qtd + " pessoas"}</span>
+        <button class="small ghost" onclick="alternarContrato('${c.id}')">${c.ativo===false?"Reativar":"Inativar"}</button>
+      </li>`; }).join("")}</ul>`;
+  };
+
+  return `
+  <div class="card" style="margin-bottom:16px;">
+    <h3 style="margin:0 0 4px;">Empresas e contratos</h3>
+    <p class="muted-text" style="margin:0 0 14px;">Só você cadastra. Contrato não se apaga — inativa, para não levar tarefa junto.</p>
+
+    ${empresas.map(e => `<div class="ec-empresa">
+      <div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <strong style="font-size:15px;">${esc(e.nome)}</strong>
+        <span class="muted-text">${DB.usuarios.filter(u => u.empresa_id === e.id && u.ativo !== false).length} pessoas</span>
+      </div>
+      ${linhasContrato(e)}
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <input id="ct-nome-${e.id}" placeholder="Nome do contrato" style="flex:2 1 180px;min-width:0;" />
+        <input id="ct-cliente-${e.id}" placeholder="Cliente" style="flex:1 1 130px;min-width:0;" />
+        <button class="small" onclick="criarContrato('${e.id}')">Adicionar contrato</button>
+      </div>
+    </div>`).join("")}
+
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px;">
+      <input id="emp-nome" placeholder="Nome da nova empresa" style="flex:2 1 220px;min-width:0;" />
+      <button class="small" onclick="criarEmpresa()">Adicionar empresa</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <h3 style="margin:0 0 4px;">Quem está em qual contrato</h3>
+    <p class="muted-text" style="margin:0 0 12px;">Corporativo não pertence a contrato: enxerga todos os da empresa dele.</p>
+    <div style="overflow-x:auto;">
+    <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+      <thead><tr style="text-align:left;border-bottom:2px solid var(--border);">
+        <th style="padding:8px 10px;">Pessoa</th>
+        <th style="padding:8px 10px;">Contrato</th>
+        <th style="padding:8px 10px;text-align:center;">Corporativo</th>
+      </tr></thead>
+      <tbody>${pessoas.map(p => `<tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:8px 10px;">${esc(p.nome)}${p.is_mestre?' <span class="badge accent">mestre</span>':''}</td>
+        <td style="padding:8px 10px;">
+          <select onchange="mudarContratoDe('${p.id}', this.value)" ${p.corporativo?'disabled':''} style="width:auto;min-width:160px;">
+            <option value="">— sem contrato —</option>
+            ${DB.contratos.filter(c => c.empresa_id === p.empresa_id).map(c =>
+              `<option value="${c.id}" ${p.contrato_id===c.id?'selected':''}>${esc(c.nome)}</option>`).join("")}
+          </select>
+        </td>
+        <td style="padding:8px 10px;text-align:center;">
+          <input type="checkbox" style="width:auto;" ${p.corporativo?'checked':''}
+            aria-label="Marcar ${esc(p.nome)} como corporativo"
+            onchange="alternarCorporativo('${p.id}')" />
+        </td>
+      </tr>`).join("")}</tbody>
+    </table>
+    </div>
+  </div>`;
+}
+
+async function criarEmpresa(){
+  const el = document.getElementById("emp-nome");
+  const nome = el ? el.value.trim() : "";
+  if(!nome){ toast("Digite o nome da empresa."); return; }
+  const { data, error } = await sb.from("empresas").insert({ nome }).select().single();
+  if(error){ toast("Não consegui criar: " + error.message); return; }
+  DB.empresas.push(data); cacheDataLocally(); toast(`Empresa ${nome} criada.`); render();
+}
+async function criarContrato(empresaId){
+  const n = document.getElementById("ct-nome-" + empresaId);
+  const c = document.getElementById("ct-cliente-" + empresaId);
+  const nome = n ? n.value.trim() : "";
+  if(!nome){ toast("Digite o nome do contrato."); return; }
+  const linha = { empresa_id: empresaId, nome, cliente: (c && c.value.trim()) || null };
+  const { data, error } = await sb.from("contratos").insert(linha).select().single();
+  if(error){ toast("Não consegui criar: " + error.message); return; }
+  DB.contratos.push(data); cacheDataLocally(); toast(`Contrato ${nome} criado.`); render();
+}
+async function alternarContrato(id){
+  const c = contratoDe(id); if(!c) return;
+  const novo = c.ativo === false;
+  if(!novo && !confirm(`Inativar o contrato ${c.nome}?\n\nAs tarefas continuam no lugar; ele só deixa de aparecer para novos cadastros.`)) return;
+  const { error } = await sb.from("contratos").update({ ativo: novo }).eq("id", id);
+  if(error){ toast("Não consegui: " + error.message); return; }
+  c.ativo = novo; cacheDataLocally(); render();
+}
+async function mudarContratoDe(usuarioId, contratoId){
+  const u = getUser(usuarioId); if(!u) return;
+  const valor = contratoId || null;
+  const { error } = await sb.from("usuarios").update({ contrato_id: valor }).eq("id", usuarioId);
+  if(error){ toast("Não consegui: " + error.message); render(); return; }
+  u.contrato_id = valor; cacheDataLocally();
+  toast(`${u.nome.split(" ")[0]} agora está em ${valor ? nomeContratoCurto(valor) : "nenhum contrato"}.`);
+  render();
+}
+async function alternarCorporativo(usuarioId){
+  const u = getUser(usuarioId); if(!u) return;
+  const novo = !u.corporativo;
+  // Corporativo não pertence a contrato nenhum: ao marcar, o contrato sai.
+  const patch = novo ? { corporativo: true, contrato_id: null } : { corporativo: false };
+  const { error } = await sb.from("usuarios").update(patch).eq("id", usuarioId);
+  if(error){ toast("Não consegui: " + error.message); render(); return; }
+  u.corporativo = novo; if(novo) u.contrato_id = null;
+  cacheDataLocally();
+  toast(novo ? `${u.nome.split(" ")[0]} agora enxerga todos os contratos da empresa.`
+             : `${u.nome.split(" ")[0]} voltou a ser de um contrato só — escolha qual.`);
+  render();
+}
+
 // ---------- Permissões (usuário mestre) ----------
 function renderPermissoesContent(cu){
   if(!ehMestre(cu)) return `<p class="empty-hint">Somente o usuário mestre pode gerenciar permissões.</p>`;
   const pessoas = DB.usuarios.filter(u => u.ativo !== false).sort((a,b) => a.nome.localeCompare(b.nome));
   return `<h1 style="margin-bottom:4px;">Permissões</h1>
   <p class="muted-text" style="margin-bottom:16px;">Quem recebe um poder setorial pode atribuir ações a qualquer pessoa da empresa, mesmo fora da própria equipe.</p>
+  ${renderEmpresasContratos(cu)}
   <div class="card" style="margin-bottom:16px;">
     <h3 style="margin:0 0 6px;">&#128273; Atribuir entre contratos</h3>
     <p class="muted-text" style="margin:0;">Ser corporativo dá a <strong>visão</strong> de todos os contratos da empresa, e só isso. Para abrir tarefa e cobrar gente fora da própria equipe, a pessoa precisa deste poder — e só você, como mestre, consegue concedê-lo. Fica desligado por padrão.</p>
@@ -5845,7 +5996,10 @@ function taskCardHtml(t, showAssignee){
   const f = farolInfo(t);
   return `<div class="task-card" style="--strip:${farolStripColor(t)};" ${canDrag?`draggable="true" ondragstart="onDragStartTask(event,'${t.id}')" ondragend="onDragEndTask(event)"`:""} onclick="openTask('${t.id}')" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTask('${t.id}');}">
     <p class="task-card-titulo">${esc(t.titulo)}</p>
-    <p class="task-card-contexto">${si ? esc(si.nome) : esc(temaNome(t.tema_id))}</p>
+    <p class="task-card-contexto">${si ? esc(si.nome) : esc(temaNome(t.tema_id))}${(() => {
+      const cu = currentUser();
+      if(!mostraContrato(cu) || !t.contrato_id) return "";
+      return ` · <span class="task-card-contrato">${esc(nomeContratoCurto(t.contrato_id))}</span>`; })()}</p>
     <div class="task-card-rodape">
       <span class="badge ${f.cls}">${f.label}</span>
       <span class="task-card-prazo">${fmtDate(t.prazo)}</span>
