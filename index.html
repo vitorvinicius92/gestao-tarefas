@@ -319,7 +319,44 @@
   .mm-node-texto{display:block;max-width:100%;}
   .mm-node-barra{display:block;width:100%;height:5px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;}
   .mm-node-barra > span{display:block;height:100%;background:#fff;border-radius:3px;}
-  .mm-node-rodape{font-size:.72em;font-weight:700;opacity:.95;text-align:center;}
+  /* Caderno de anotações */
+.cad-oferta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--border);}
+.cad-escrever{background:var(--surface-2);border:1px solid var(--border);border-radius:11px;padding:14px;}
+.cad-seletor{display:flex;gap:7px;flex-wrap:wrap;}
+.cad-opcao{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 13px 0 9px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font-size:.86rem;font-weight:600;cursor:pointer;}
+.cad-opcao:hover{border-color:var(--brand-blue);}
+.cad-opcao.ativo{border:2px solid var(--brand-blue);background:#eef4fb;color:#0f4278;}
+.cad-selo{width:21px;height:21px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;color:#fff;flex:0 0 auto;}
+.cad-selo-lg{width:30px;height:30px;border-radius:8px;font-size:.9rem;}
+.cad-lista{list-style:none;margin:4px 0 0;padding:0;}
+.cad-linha{display:flex;gap:13px;padding:15px 2px;border-top:1px solid var(--border);}
+.cad-corpo{flex:1 1 auto;min-width:0;}
+.cad-meta{margin:0 0 5px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;font-size:.7rem;font-weight:800;letter-spacing:.05em;}
+.cad-hora{color:var(--text-3);font-weight:600;letter-spacing:0;}
+.cad-texto{margin:0;font-size:.95rem;line-height:1.5;color:var(--text);overflow-wrap:anywhere;}
+.cad-virou{margin:9px 0 0;display:inline-flex;align-items:center;gap:7px;font-size:.8rem;font-weight:700;color:#14663a;background:#e4f4ea;border-radius:8px;padding:7px 11px;}
+.cad-acoes{flex:0 0 auto;display:flex;gap:7px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end;}
+.cad-acoes button{min-height:38px;}
+.cad-dia{padding:0;overflow:hidden;}
+.cad-dia-cab{width:100%;min-height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;border:none;background:var(--surface);cursor:pointer;text-align:left;}
+.cad-dia-cab:hover{background:var(--surface-2);}
+.cad-seta{font-size:.8rem;color:var(--text-2);width:14px;}
+.cad-dia-nome{flex:1 1 auto;font-size:.97rem;font-weight:700;color:var(--text);}
+.cad-pontos{display:flex;gap:4px;}
+.cad-ponto{width:10px;height:10px;border-radius:3px;display:block;}
+.cad-dia .cad-lista{padding:0 18px 8px;}
+.cad-legenda-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;}
+.cad-legenda-lista li{display:flex;gap:10px;align-items:flex-start;font-size:.86rem;line-height:1.45;}
+@media (max-width:640px){
+  .cad-linha{flex-wrap:wrap;}
+  .cad-acoes{width:100%;justify-content:flex-start;padding-left:43px;}
+  .cad-acoes button{min-height:44px;padding:0 14px;}
+  .cad-escrever > .row > button{flex:1 1 100%;}
+  .cad-opcao{flex:1 1 auto;justify-content:center;padding:0 10px;}
+  .cad-dia-cab{padding:0 14px;gap:9px;}
+  .cad-dia .cad-lista{padding:0 14px 8px;}
+}
+.mm-node-rodape{font-size:.72em;font-weight:700;opacity:.95;text-align:center;}
   .mm-atrasado{text-decoration:underline;text-decoration-style:wavy;}
   .mm-node-flag{position:absolute;top:-7px;left:-7px;width:21px;height:21px;border-radius:11px;background:var(--danger);color:#fff;font-size:12px;font-weight:800;line-height:21px;border:2px solid var(--surface);}
   /* painel de controle */
@@ -516,7 +553,7 @@ const SUPABASE_URL = "https://werchlgurtcsivgkhyqg.supabase.co";
 const SUPABASE_KEY = "sb_publishable_pckkUzxE7uGvW2mpezmPnw_F5JBiAYH";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true } });
 
-let DB = { usuarios: [], tarefas: [], comentarios: [], notificacoes: [], temas: [], categorias: [], criterios: [], avaliacoes: [], avaliacoesNotas: [], equipes: [], especialidades: [], ferias: [], historico: [], escalas: [], subtarefas: [], reprogramacoes: [], mensagens: [], mapasMentais: [], cancelamentos: [], reunioes: [], salas: [], agendaPublica: [] };
+let DB = { usuarios: [], tarefas: [], comentarios: [], notificacoes: [], temas: [], categorias: [], criterios: [], avaliacoes: [], avaliacoesNotas: [], equipes: [], especialidades: [], ferias: [], historico: [], escalas: [], subtarefas: [], reprogramacoes: [], mensagens: [], mapasMentais: [], cancelamentos: [], reunioes: [], salas: [], agendaPublica: [], notas: [] };
 let SESSION = null;
 let deviosChart = null;
 let STATE = {
@@ -545,6 +582,11 @@ let STATE = {
   agendaMes: null,
   agendaDiaSelecionado: null,
   brainstormTab: "notas",
+  cadMarcador: "obs",
+  cadBusca: "",
+  cadDiasAbertos: {},
+  cadRascunhoOferta: true,
+  ntTituloPreset: "",
   mindmapFocoId: null,
   mindmapDonoId: null,
   mindmapBusca: "",
@@ -634,7 +676,7 @@ async function loadPublicOrg(){
   if(!es.error) DB.especialidades = es.data || [];
 }
 async function loadAll(){
-  const [u,t,c,n,tm,ci,ca,av,avn,eq,es,fe,hi,esc_,sub,rep,msg,mm,scl,reu,sal] = await Promise.all([
+  const [u,t,c,n,tm,ci,ca,av,avn,eq,es,fe,hi,esc_,sub,rep,msg,mm,scl,reu,sal,nts] = await Promise.all([
     sb.from("usuarios").select("*"),
     sb.from("tarefas").select("*"),
     sb.from("comentarios_tarefa").select("*"),
@@ -655,7 +697,8 @@ async function loadAll(){
     sb.from("mapas_mentais").select("*"),
     sb.from("solicitacoes_cancelamento").select("*"),
     sb.from("reunioes").select("*"),
-    sb.from("salas_reuniao").select("*")
+    sb.from("salas_reuniao").select("*"),
+    sb.from("notas").select("*").order("data", { ascending:false }).order("criado_em", { ascending:false })
   ]);
   if(!u.error) DB.usuarios = u.data || DB.usuarios;
   if(!t.error) DB.tarefas = t.data || DB.tarefas;
@@ -678,6 +721,7 @@ async function loadAll(){
   if(!scl.error) DB.cancelamentos = scl.data || DB.cancelamentos;
   if(!reu.error) DB.reunioes = reu.data || DB.reunioes;
   if(!sal.error) DB.salas = sal.data || DB.salas;
+  if(!nts.error) DB.notas = nts.data || DB.notas;
   rankingCache = {};
   cacheDataLocally();
 }
@@ -1491,9 +1535,17 @@ function renderAgendaContent(cu){
   DB.escalas.filter(e => e.usuario_id === cu.id).forEach(e => addEvento(e.data_inicio, "escala", `${e.turno} · ${e.frente}`));
   DB.reunioes.filter(r => r.criado_por === cu.id || (r.participantes||[]).includes(cu.id))
     .forEach(r => addEvento(r.data, "reuniao", `${r.titulo}${r.hora_inicio?' às '+r.hora_inicio:''}`));
+  // Anotações entram como UMA marca por dia com a contagem — uma linha por
+  // anotação afogaria o prazo da tarefa no meio do calendário.
+  const notasPorDia = {};
+  DB.notas.filter(n => n.usuario_id === cu.id).forEach(n => { notasPorDia[n.data] = (notasPorDia[n.data] || 0) + 1; });
+  Object.keys(notasPorDia).forEach(d => {
+    const q = notasPorDia[d];
+    addEvento(d, "nota", q === 1 ? "1 anotação" : q + " anotações");
+  });
 
-  const iconePorTipo = { tarefa:"&#128203;", ferias:"&#127796;", escala:"&#128197;", reuniao:"&#128101;" };
-  const corPorTipo = { tarefa:"var(--danger)", ferias:"var(--ok)", escala:"var(--info)", reuniao:"#7c5cbf" };
+  const iconePorTipo = { tarefa:"&#128203;", ferias:"&#127796;", escala:"&#128197;", reuniao:"&#128101;", nota:"&#9998;" };
+  const corPorTipo = { tarefa:"var(--danger)", ferias:"var(--ok)", escala:"var(--info)", reuniao:"#7c5cbf", nota:"#6b4bb0" };
 
   let grid = `<div class="card">
     <div class="row" style="justify-content:space-between;margin-bottom:14px;">
@@ -2824,12 +2876,15 @@ async function removerEspecialidade(id){
 function renderBrainstormContent(cu){
   if(!STATE.brainstormTab) STATE.brainstormTab = "notas";
   return `<h1 style="margin-bottom:4px;">Brainstorm</h1>
-  <p class="muted-text" style="margin-bottom:16px;">Notas rápidas (só neste navegador) e um mapa mental que também controla avanço — salvo no banco e compartilhável com quem você autorizar.</p>
+  <p class="muted-text" style="margin-bottom:16px;">Notas rápidas (só neste navegador), o Caderno com as suas anotações do dia a dia (salvas na sua conta, privadas) e o mapa mental, que também controla avanço.</p>
   <div class="tabs" style="margin-top:0;">
     <button class="small ${STATE.brainstormTab==='notas'?'active':''}" onclick="STATE.brainstormTab='notas';render()">Notas</button>
+    <button class="small ${STATE.brainstormTab==='caderno'?'active':''}" onclick="STATE.brainstormTab='caderno';render()">Caderno</button>
     <button class="small ${STATE.brainstormTab==='mapa'?'active':''}" onclick="STATE.brainstormTab='mapa';render()">Mapa Mental</button>
   </div>
-  ${STATE.brainstormTab === "mapa" ? renderMindmapContent(cu) : renderBrainstormNotas(cu)}`;
+  ${STATE.brainstormTab === "mapa" ? renderMindmapContent(cu)
+    : STATE.brainstormTab === "caderno" ? renderCaderno(cu)
+    : renderBrainstormNotas(cu)}`;
 }
 function renderBrainstormNotas(cu){
   let texto = "";
@@ -2847,6 +2902,234 @@ function salvarBrainstorm(userId){
     const status = document.getElementById("brainstorm-status");
     if(status) status.textContent = "Salvo · " + new Date().toLocaleTimeString("pt-BR", { hour:"2-digit", minute:"2-digit" });
   }catch(e){}
+}
+
+// ---------- Caderno de anotações ----------
+// Complemento da aba Notas, que continua existindo e funcionando igual.
+// Aqui cada anotação tem data, marcador e vive no banco — some de nenhum lugar.
+// A cor nunca é a única pista: todo marcador tem cor, símbolo e nome escrito.
+const CAD_MARCADORES = {
+  fazer:      { nome:"A fazer",    simbolo:"&#10003;", cor:"#1c8a4b", escuro:"#14663a", desc:"Algo que você precisa fazer ou cobrar" },
+  importante: { nome:"Importante", simbolo:"!",        cor:"#a97800", escuro:"#7d5800", desc:"Não pode esquecer" },
+  risco:      { nome:"Risco",      simbolo:"&#10005;", cor:"#c0392b", escuro:"#8f2a1d", desc:"Pode dar problema mais à frente" },
+  pergunta:   { nome:"Pergunta",   simbolo:"?",        cor:"#6b4bb0", escuro:"#452c7d", desc:"Falta confirmar com alguém" },
+  decisao:    { nome:"Decisão",    simbolo:"D",        cor:"#1660ae", escuro:"#0f4278", desc:"Ficou combinado assim" },
+  obs:        { nome:"Observação", simbolo:"&#8226;",  cor:"#5b6b80", escuro:"#3b4757", desc:"Registro, sem ação por enquanto" }
+};
+const CAD_PADRAO = "obs";
+function cadMarcador(nota){ return CAD_MARCADORES[nota && nota.marcador] || CAD_MARCADORES[CAD_PADRAO]; }
+
+// O dia é decidido no fuso de Brasília, não em UTC: anotar às 22h não pode cair no dia seguinte.
+function cadHojeISO(){
+  const agora = new Date();
+  const br = new Date(agora.toLocaleString("en-US", { timeZone:"America/Sao_Paulo" }));
+  return br.getFullYear() + "-" + ("0"+(br.getMonth()+1)).slice(-2) + "-" + ("0"+br.getDate()).slice(-2);
+}
+function cadDiaPorExtenso(iso){
+  const [y,m,d] = iso.split("-").map(Number);
+  const dt = new Date(y, m-1, d);
+  const semana = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][dt.getDay()];
+  const mes = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][m-1];
+  return semana + ", " + d + " de " + mes;
+}
+function cadMinhas(cu){
+  return DB.notas.filter(n => n.usuario_id === cu.id);
+}
+function cadRascunhoPendente(cu){
+  if(!STATE.cadRascunhoOferta) return "";
+  try{
+    if(localStorage.getItem("gt_caderno_copiado_" + cu.id)) return "";
+    return (localStorage.getItem("gt_brainstorm_" + cu.id) || "").trim();
+  }catch(e){ return ""; }
+}
+
+function renderCaderno(cu){
+  const hoje = cadHojeISO();
+  const busca = (STATE.cadBusca || "").trim().toLowerCase();
+  const todas = cadMinhas(cu).filter(n => !busca || (n.texto||"").toLowerCase().indexOf(busca) >= 0);
+  const deHoje = todas.filter(n => n.data === hoje);
+  const anteriores = todas.filter(n => n.data !== hoje);
+
+  const porDia = {};
+  anteriores.forEach(n => { (porDia[n.data] = porDia[n.data] || []).push(n); });
+  const dias = Object.keys(porDia).sort().reverse();
+
+  const ativo = CAD_MARCADORES[STATE.cadMarcador] ? STATE.cadMarcador : CAD_PADRAO;
+  const rascunho = cadRascunhoPendente(cu);
+
+  const seletor = Object.keys(CAD_MARCADORES).map(k => {
+    const m = CAD_MARCADORES[k]; const on = k === ativo;
+    return `<button type="button" class="cad-opcao ${on?'ativo':''}" aria-pressed="${on}"
+      onclick="cadEscolherMarcador('${k}')" title="${m.desc}">
+      <span class="cad-selo" style="background:${m.cor};" aria-hidden="true">${m.simbolo}</span>${m.nome}</button>`;
+  }).join("");
+
+  const linha = (n) => {
+    const m = cadMarcador(n);
+    const virou = n.tarefa_id ? "Virou tarefa" : (n.mapa_node_id ? "Virou item do mapa" : "");
+    const podeTarefa = getDirectReports(cu.id).length > 0;
+    return `<li class="cad-linha">
+      <span class="cad-selo cad-selo-lg" style="background:${m.cor};" aria-hidden="true">${m.simbolo}</span>
+      <div class="cad-corpo">
+        <p class="cad-meta"><span style="color:${m.escuro};">${m.nome.toUpperCase()}</span>${n.criado_em ? `<span class="cad-hora">${new Date(n.criado_em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</span>` : ""}</p>
+        <p class="cad-texto">${esc(n.texto)}</p>
+        ${virou ? `<p class="cad-virou"><span aria-hidden="true">&#10003;</span> ${virou}</p>` : ""}
+      </div>
+      <div class="cad-acoes">
+        ${!virou && podeTarefa ? `<button class="small ghost" onclick="cadParaTarefa('${n.id}')">+ Tarefa</button>` : ""}
+        ${!virou ? `<button class="small ghost" onclick="cadParaMapa('${n.id}')">+ Mapa</button>` : ""}
+        <button class="small ghost" onclick="cadApagar('${n.id}')" aria-label="Apagar esta anotação">Apagar</button>
+      </div>
+    </li>`;
+  };
+
+  return `
+  ${rascunho ? `<div class="card cad-oferta">
+    <div>
+      <h3 style="margin:0 0 4px;">Você tem um rascunho na aba Notas</h3>
+      <p class="muted-text" style="margin:0;">Posso copiar para o caderno como anotação de hoje. O rascunho original continua lá, intacto.</p>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;">
+      <button class="small" onclick="cadCopiarRascunho()">Copiar para o caderno</button>
+      <button class="small ghost" onclick="cadDispensarOferta()">Agora não</button>
+    </div>
+  </div>` : ""}
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+      <h3 style="margin:0;">Hoje <span class="muted-text" style="font-weight:500;">· ${cadDiaPorExtenso(hoje)}</span></h3>
+      <span class="muted-text">${deHoje.length === 1 ? "1 anotação" : deHoje.length + " anotações"}</span>
+    </div>
+
+    <div class="cad-escrever">
+      <div class="row" style="gap:10px;flex-wrap:wrap;">
+        <input id="cad-texto" type="text" placeholder="Escreva e tecle Enter…" aria-label="Escreva uma anotação"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();cadAdicionar();}" style="flex:999 1 280px;min-width:0;" />
+        <button onclick="cadAdicionar()">Anotar</button>
+      </div>
+      <p class="field-label" id="cad-lbl" style="margin:13px 0 8px;">COMO MARCAR ESTA ANOTAÇÃO</p>
+      <div class="cad-seletor" role="group" aria-labelledby="cad-lbl">${seletor}</div>
+    </div>
+
+    ${deHoje.length ? `<ul class="cad-lista">${deHoje.map(linha).join("")}</ul>`
+      : `<p class="empty-hint" style="padding:18px 0;">Nada anotado hoje ainda.</p>`}
+  </div>
+
+  <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0 12px;">
+    <h3 style="margin:0;">Dias anteriores</h3>
+    <input type="search" placeholder="Buscar nas anotações…" aria-label="Buscar nas anotações"
+      value="${esc(STATE.cadBusca||"")}" oninput="cadBuscar(this.value)" style="width:auto;flex:1 1 220px;max-width:320px;" />
+  </div>
+
+  ${dias.length ? dias.map(d => {
+    const itens = porDia[d];
+    const aberto = busca ? true : !!STATE.cadDiasAbertos[d];
+    const pontos = itens.slice(0,6).map(n => `<span class="cad-ponto" style="background:${cadMarcador(n).cor};"></span>`).join("");
+    return `<div class="card cad-dia">
+      <button type="button" class="cad-dia-cab" aria-expanded="${aberto}" onclick="cadAlternarDia('${d}')">
+        <span class="cad-seta" aria-hidden="true">${aberto ? "&#9662;" : "&#9656;"}</span>
+        <span class="cad-dia-nome">${cadDiaPorExtenso(d)}</span>
+        <span class="cad-pontos" aria-hidden="true">${pontos}</span>
+        <span class="muted-text">${itens.length === 1 ? "1 anotação" : itens.length + " anotações"}</span>
+      </button>
+      ${aberto ? `<ul class="cad-lista">${itens.map(linha).join("")}</ul>` : ""}
+    </div>`;
+  }).join("") : `<p class="empty-hint" style="padding:18px 0;">${busca ? "Nenhuma anotação encontrada para “" + esc(STATE.cadBusca) + "”." : "Ainda não há anotações de outros dias."}</p>`}
+
+  <div class="card cad-legenda">
+    <h3 style="margin:0 0 12px;">O que cada cor quer dizer</h3>
+    <ul class="cad-legenda-lista">
+      ${Object.keys(CAD_MARCADORES).map(k => { const m = CAD_MARCADORES[k];
+        return `<li><span class="cad-selo" style="background:${m.cor};" aria-hidden="true">${m.simbolo}</span>
+          <span><strong>${m.nome}</strong><br><span class="muted-text">${m.desc}</span></span></li>`; }).join("")}
+    </ul>
+    <p class="muted-text" style="margin:14px 0 0;">Suas anotações são privadas — ninguém da equipe vê. O que vira tarefa ou item do mapa é o que fica visível.</p>
+  </div>`;
+}
+
+function cadEscolherMarcador(k){
+  const campo = document.getElementById("cad-texto");
+  const texto = campo ? campo.value : "";
+  STATE.cadMarcador = k;
+  render();
+  const novo = document.getElementById("cad-texto");
+  if(novo){ novo.value = texto; novo.focus(); }
+}
+function cadBuscar(v){
+  STATE.cadBusca = v;
+  const pos = document.activeElement === document.querySelector('input[type="search"]');
+  render();
+  if(pos){ const el = document.querySelector('input[type="search"]'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+}
+function cadAlternarDia(d){
+  STATE.cadDiasAbertos[d] = !STATE.cadDiasAbertos[d];
+  render();
+}
+function cadDispensarOferta(){ STATE.cadRascunhoOferta = false; render(); }
+
+async function cadInserir(cu, texto, marcador){
+  const linha = { usuario_id: cu.id, data: cadHojeISO(), texto: texto, marcador: marcador };
+  const { data, error } = await sb.from("notas").insert(linha).select().single();
+  if(error){ toast("Não consegui salvar a anotação."); return null; }
+  DB.notas.unshift(data);
+  cacheDataLocally();
+  return data;
+}
+async function cadAdicionar(){
+  const cu = currentUser(); if(!cu) return;
+  const campo = document.getElementById("cad-texto");
+  const texto = campo ? campo.value.trim() : "";
+  if(!texto){ if(campo) campo.focus(); return; }
+  const nova = await cadInserir(cu, texto, STATE.cadMarcador || CAD_PADRAO);
+  if(!nova) return;
+  render();
+  const novo = document.getElementById("cad-texto");
+  if(novo) novo.focus();
+}
+async function cadCopiarRascunho(){
+  const cu = currentUser(); if(!cu) return;
+  const texto = cadRascunhoPendente(cu);
+  if(!texto) return;
+  const nova = await cadInserir(cu, texto, "obs");
+  if(!nova) return;                     // falhou: não marca nada, oferece de novo depois
+  try{ localStorage.setItem("gt_caderno_copiado_" + cu.id, "1"); }catch(e){}
+  toast("Copiado. O rascunho continua na aba Notas.");
+  render();
+}
+async function cadApagar(id){
+  const nota = DB.notas.find(n => n.id === id);
+  if(!nota) return;
+  if(!confirm("Apagar esta anotação? Não dá para desfazer.\n\n" + nota.texto)) return;
+  const { error } = await sb.from("notas").delete().eq("id", id);
+  if(error){ toast("Não consegui apagar."); return; }
+  DB.notas = DB.notas.filter(n => n.id !== id);
+  cacheDataLocally();
+  toast("Anotação apagada.");
+  render();
+}
+// Virar tarefa não cria a tarefa sozinha: abre o formulário já preenchido,
+// porque prazo e responsável são decisão de gente, não do app.
+function cadParaTarefa(id){
+  const nota = DB.notas.find(n => n.id === id);
+  if(!nota) return;
+  STATE.ntTituloPreset = nota.texto;
+  STATE.cadNotaVirando = id;
+  STATE.showNewTaskForm = true;
+  STATE.tab = "equipe";
+  STATE.equipeSub = null;
+  go("main");
+  toast("Complete o responsável e o prazo para criar a tarefa.");
+}
+function cadParaMapa(id){
+  const nota = DB.notas.find(n => n.id === id);
+  if(!nota) return;
+  const cu = currentUser();
+  const row = cu ? getViewedMindmapRow(cu) : null;
+  if(!row){ toast("Crie um mapa mental primeiro."); return; }
+  STATE.cadNotaVirando = id;
+  STATE.brainstormTab = "mapa";
+  STATE.mmTextoPreset = nota.texto;
+  mmAbrirEditor(STATE.mindmapFocoId || row.arvore.id, "novo");
 }
 
 // ---------- Mapa mental acessível ----------
@@ -3181,7 +3464,7 @@ function mmAbrirEditor(nodeId, modo){
   render();
   setTimeout(() => { const c = document.getElementById("mm-ed-texto"); if(c) c.focus(); }, 30);
 }
-function mmFecharEditor(){ STATE.mmEditor = null; render(); }
+function mmFecharEditor(){ STATE.mmEditor = null; STATE.mmTextoPreset = ""; STATE.cadNotaVirando = null; render(); }
 function mmEscolherTipo(tipo){
   if(!STATE.mmEditor) return;
   mmGuardarRascunho();
@@ -3246,7 +3529,7 @@ function renderMindmapEditor(cu){
   const node = findMindmapNode(row.arvore, ed.nodeId);
   if(!node) return "";
   const novo = ed.modo === "novo";
-  const base = novo ? { texto:"", tipo:MM_TIPO_PADRAO, status:MM_STATUS_PADRAO, rotulo:"", link:"", avanco:0, responsavel_id:"", prazo:"" } : node;
+  const base = novo ? { texto: STATE.mmTextoPreset || "", tipo:MM_TIPO_PADRAO, status:MM_STATUS_PADRAO, rotulo:"", link:"", avanco:0, responsavel_id:"", prazo:"" } : node;
   const alvo = Object.assign({}, base, ed.rascunho || {});
   const tipoAtivo = ed.tipo || alvo.tipo || MM_TIPO_PADRAO;
   const statusAtivo = ed.status || alvo.status || MM_STATUS_PADRAO;
@@ -3393,8 +3676,19 @@ async function mmSalvarEditor(){
     const pai = findMindmapNode(tree, ed.nodeId);
     if(!pai) return;
     pai.filhos = pai.filhos || [];
-    pai.filhos.push({ id: uid(), texto: texto, tipo: tipo, status: status, avanco: avanco || 0,
+    const idNovo = uid();
+    pai.filhos.push({ id: idNovo, texto: texto, tipo: tipo, status: status, avanco: avanco || 0,
       responsavel_id: responsavel_id, prazo: prazo, rotulo: rotulo, link: link, checklist: checklist, filhos: [] });
+    // Veio de uma anotação do caderno? Registra para onde ela foi.
+    if(STATE.cadNotaVirando){
+      const notaId = STATE.cadNotaVirando;
+      STATE.cadNotaVirando = null;
+      sb.from("notas").update({ mapa_node_id: idNovo }).eq("id", notaId).then(({ error }) => {
+        if(error) return;
+        const nota = DB.notas.find(n => n.id === notaId);
+        if(nota){ nota.mapa_node_id = idNovo; }
+      });
+    }
   } else {
     const node = findMindmapNode(tree, ed.nodeId);
     if(!node) return;
@@ -4015,7 +4309,10 @@ function mmSvgCaminhos(L, prefs){
 // Onde fica o botão de recolher: na borda externa da bolha, na direção do ramo.
 function mmRadPontaToggle(r){
   const rad = (r.ang || 0) * Math.PI/180;
-  return { bx: Math.cos(rad) * (r.w/2), by: Math.sin(rad) * (r.h/2) };
+  // Fora da bolha, não em cima dela: encostado na borda o botão cobria o
+  // rodapé (avanço, responsável, prazo) justamente dos itens com sub-itens.
+  const FORA = 22;
+  return { bx: Math.cos(rad) * (r.w/2 + FORA), by: Math.sin(rad) * (r.h/2 + FORA) };
 }
 function mmRadRotuloToggle(r){
   return `${r.fechado?'Expandir':'Recolher'} ${esc(r.node.texto)} (${r.nFilhos})`;
@@ -5182,7 +5479,7 @@ function renderEquipeTarefas(cu){
   return `
     <div class="row" style="justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
       <select style="width:auto;" onchange="STATE.filterLiderado=this.value;render()">${filterOpts}</select>
-      <button onclick="STATE.showNewTaskForm=true;render()"><span style="margin-right:4px;">+</span>Nova tarefa</button>
+      <button onclick="STATE.showNewTaskForm=true;STATE.ntTituloPreset='';STATE.cadNotaVirando=null;render()"><span style="margin-right:4px;">+</span>Nova tarefa</button>
     </div>
     ${STATE.showNewTaskForm ? renderNewTaskForm(reports) : ""}
     ${renderViewSwitcher()}
@@ -5195,7 +5492,7 @@ function renderNewTaskForm(reports){
     <label class="field-label">Atribuir para</label>
     <select id="nt-quem" style="margin-bottom:10px;">${reports.map(r=>`<option value="${r.id}">${esc(r.nome)} — ${esc(r.cargo)}${especialidadeNome(r.especialidade_id) ? ` (${esc(especialidadeNome(r.especialidade_id))})` : ""}</option>`).join("")}</select>
     <label class="field-label">Título</label>
-    <input id="nt-titulo" style="margin-bottom:10px;" placeholder="Título da tarefa" />
+    <input id="nt-titulo" style="margin-bottom:10px;" placeholder="Título da tarefa" value="${esc(STATE.ntTituloPreset||"")}" />
     <label class="field-label">Tema</label>
     <select id="nt-tema" style="margin-bottom:10px;">${DB.temas.map(t=>`<option value="${t.id}">${esc(t.nome)}</option>`).join("")}</select>
     <div class="row" style="margin-bottom:10px;">
@@ -5222,6 +5519,18 @@ async function submitNewTask(){
   STATE.submitting = false;
   if(error){ toast("Erro ao criar tarefa: " + error.message); render(); return; }
   DB.tarefas.push(data);
+  // Nasceu de uma anotação do caderno? Grava o vínculo, para a anotação
+  // mostrar "virou tarefa" e não deixar virar duas vezes.
+  if(STATE.cadNotaVirando){
+    const notaId = STATE.cadNotaVirando;
+    STATE.cadNotaVirando = null;
+    const { error: errNota } = await sb.from("notas").update({ tarefa_id: data.id }).eq("id", notaId);
+    if(!errNota){
+      const nota = DB.notas.find(n => n.id === notaId);
+      if(nota) nota.tarefa_id = data.id;
+    }
+  }
+  STATE.ntTituloPreset = "";
   const eu = currentUser();
   if(atribuidoA !== STATE.currentUserId){
     addNotif(atribuidoA, "tarefa_atribuida", `${eu ? eu.nome : "Seu líder"} atribuiu a tarefa "${titulo}" a você`, data.id);
