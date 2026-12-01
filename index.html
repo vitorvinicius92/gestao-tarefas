@@ -1180,6 +1180,7 @@ function renderShell(cu, activeKey, pageTitle, contentHtml){
           <span class="side-nav-empresa-nome">${icone("estrutura",15)}${esc(empresaAtual().nome)}</span>
           ${(() => { const c = contratoAtual();
             if(c) return `<span class="side-nav-contrato">${esc(c.nome)}</span>`;
+            if(cu && cu.corporativo) return `<span class="side-nav-contrato">Corporativo</span>`;
             return mostraContrato(cu) ? `<span class="side-nav-contrato">Todos os contratos</span>` : ""; })()}
         </div>
         <div class="side-nav-user">
@@ -2703,11 +2704,13 @@ function renderEmpresasContratos(cu){
       <tbody>${pessoas.map(p => `<tr style="border-bottom:1px solid var(--border);">
         <td style="padding:8px 10px;">${esc(p.nome)}${p.is_mestre?' <span class="badge accent">mestre</span>':''}</td>
         <td style="padding:8px 10px;">
-          <select onchange="mudarContratoDe('${p.id}', this.value)" ${p.corporativo?'disabled':''} style="width:auto;min-width:160px;">
-            <option value="">— sem contrato —</option>
-            ${DB.contratos.filter(c => c.empresa_id === p.empresa_id).map(c =>
-              `<option value="${c.id}" ${p.contrato_id===c.id?'selected':''}>${esc(c.nome)}</option>`).join("")}
-          </select>
+          ${p.corporativo
+            ? `<span class="badge info" title="Enxerga todos os contratos da empresa">Corporativo</span>`
+            : `<select onchange="mudarContratoDe('${p.id}', this.value)" style="width:auto;min-width:160px;">
+                <option value="">— escolha o contrato —</option>
+                ${DB.contratos.filter(c => c.empresa_id === p.empresa_id && c.ativo !== false).map(c =>
+                  `<option value="${c.id}" ${p.contrato_id===c.id?'selected':''}>${esc(c.nome)}</option>`).join("")}
+              </select>`}
         </td>
         <td style="padding:8px 10px;text-align:center;">
           <input type="checkbox" style="width:auto;" ${p.corporativo?'checked':''}
