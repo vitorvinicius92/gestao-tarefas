@@ -2625,6 +2625,10 @@ function renderPermissoesContent(cu){
   const pessoas = DB.usuarios.filter(u => u.ativo !== false).sort((a,b) => a.nome.localeCompare(b.nome));
   return `<h1 style="margin-bottom:4px;">Permissões</h1>
   <p class="muted-text" style="margin-bottom:16px;">Quem recebe um poder setorial pode atribuir ações a qualquer pessoa da empresa, mesmo fora da própria equipe.</p>
+  <div class="card" style="margin-bottom:16px;">
+    <h3 style="margin:0 0 6px;">&#128273; Atribuir entre contratos</h3>
+    <p class="muted-text" style="margin:0;">Ser corporativo dá a <strong>visão</strong> de todos os contratos da empresa, e só isso. Para abrir tarefa e cobrar gente fora da própria equipe, a pessoa precisa deste poder — e só você, como mestre, consegue concedê-lo. Fica desligado por padrão.</p>
+  </div>
   <div class="card" style="margin-bottom:16px;background:var(--info-bg);border-color:#c9dcea;">
     <p style="font-size:12.5px;margin:0;">${SETORES.map(s=>`${s.icon} <strong>${esc(s.nome)}</strong>`).join(" · ")}</p>
   </div>
@@ -2633,6 +2637,7 @@ function renderPermissoesContent(cu){
     <thead><tr style="text-align:left;border-bottom:2px solid var(--border);">
       <th style="padding:8px 10px;">Pessoa</th>
       ${SETORES.map(s=>`<th style="padding:8px 10px;text-align:center;">${s.icon} ${esc(s.nome)}</th>`).join("")}
+      <th style="padding:8px 10px;text-align:center;border-left:2px solid var(--border);">&#128273; Atribuir entre contratos</th>
     </tr></thead>
     <tbody>
       ${pessoas.map(p => `<tr style="border-bottom:1px solid var(--border);">
@@ -2645,10 +2650,29 @@ function renderPermissoesContent(cu){
         ${SETORES.map(s => `<td style="padding:8px 10px;text-align:center;">
           <input type="checkbox" style="width:auto;" ${poderesDe(p).includes(s.id)?'checked':''} onchange="togglePoder('${p.id}','${s.id}')" />
         </td>`).join("")}
+        <td style="padding:8px 10px;text-align:center;border-left:2px solid var(--border);">
+          ${p.is_mestre
+            ? `<span class="muted-text" title="O mestre já pode, sempre">sempre</span>`
+            : `<input type="checkbox" style="width:auto;" ${p.pode_atribuir?'checked':''}
+                 aria-label="Permitir que ${esc(p.nome)} atribua tarefas fora da própria equipe"
+                 onchange="togglePoderAtribuir('${p.id}')" />`}
+        </td>
       </tr>`).join("")}
     </tbody>
   </table>
   </div>`;
+}
+async function togglePoderAtribuir(usuarioId){
+  const u = getUser(usuarioId);
+  if(!u) return;
+  const novo = !u.pode_atribuir;
+  const { error } = await sb.from("usuarios").update({ pode_atribuir: novo }).eq("id", usuarioId);
+  if(error){ toast("Não consegui mudar o poder: " + error.message); render(); return; }
+  u.pode_atribuir = novo;
+  cacheDataLocally();
+  toast(novo ? `${u.nome.split(" ")[0]} agora pode atribuir entre contratos.`
+             : `${u.nome.split(" ")[0]} não atribui mais fora da própria equipe.`);
+  render();
 }
 async function togglePoder(usuarioId, setorId){
   const u = getUser(usuarioId);
