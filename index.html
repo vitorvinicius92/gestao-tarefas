@@ -332,6 +332,8 @@
 .ec-lista li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;}
 .ec-nome{font-weight:700;flex:1 1 150px;min-width:0;}
 .ec-inativo{text-decoration:line-through;opacity:.6;}
+.mm-barra-mapas{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px;padding:11px 13px;background:var(--surface-2);border:1px solid var(--border);border-radius:11px;}
+@media (max-width:640px){ .mm-barra-mapas select{flex:1 1 100%;} }
 /* Caderno de anotações */
 .cad-oferta{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--border);}
 .cad-escrever{background:var(--surface-2);border:1px solid var(--border);border-radius:11px;padding:14px;}
@@ -602,8 +604,8 @@ let STATE = {
   cadRascunhoOferta: true,
   ntTituloPreset: "",
   aposLoginIrPara: null,
+  mindmapId: null,
   mindmapFocoId: null,
-  mindmapDonoId: null,
   mindmapBusca: "",
   mindmapCompartilharOpen: false,
   acaoSetor: null,
@@ -3079,7 +3081,7 @@ async function removerEspecialidade(id){
 function renderBrainstormContent(cu){
   if(!STATE.brainstormTab) STATE.brainstormTab = "notas";
   return `<h1 style="margin-bottom:4px;">Brainstorm</h1>
-  <p class="muted-text" style="margin-bottom:16px;">Notas rápidas (só neste navegador), o Caderno com as suas anotações do dia a dia (salvas na sua conta, privadas) e o mapa mental, que também controla avanço.</p>
+  <p class="muted-text" style="margin-bottom:16px;">Notas rápidas (só neste navegador), o Caderno com as suas anotações do dia a dia (salvas na sua conta, privadas) e os mapas mentais, que também controlam avanço.</p>
   <div class="tabs" style="margin-top:0;">
     <button class="small ${STATE.brainstormTab==='notas'?'active':''}" onclick="STATE.brainstormTab='notas';render()">Notas</button>
     <button class="small ${STATE.brainstormTab==='caderno'?'active':''}" onclick="STATE.brainstormTab='caderno';render()">Caderno</button>
@@ -3645,17 +3647,80 @@ function mmContar(tree){
   (tree.filhos||[]).forEach(f => { const r = mmContar(f); total += r.total; prof = Math.max(prof, r.prof + 1); });
   return { total, prof };
 }
+// Cada pessoa pode ter quantos mapas quiser. O que manda agora é o id do
+// mapa escolhido; o dono só decide quem pode editar.
+function mapasVisiveisDe(cu){
+  if(!cu) return [];
+  return DB.mapasMentais
+    .filter(m => m.dono_id === cu.id || (m.compartilhado_com||[]).includes(cu.id))
+    .sort((a,b) => {
+      const meuA = a.dono_id === cu.id ? 0 : 1, meuB = b.dono_id === cu.id ? 0 : 1;
+      if(meuA !== meuB) return meuA - meuB;
+      return tituloMapa(a).localeCompare(tituloMapa(b));
+    });
+}
+function tituloMapa(m){
+  if(!m) return "";
+  const t = (m.titulo || "").trim();
+  if(t) return t;
+  const raiz = (m.arvore && (m.arvore.texto || "").trim()) || "";
+  return raiz || "Mapa sem nome";
+}
 function getViewedMindmapRow(cu){
-  const donoId = STATE.mindmapDonoId || cu.id;
-  return DB.mapasMentais.find(m => m.dono_id === donoId) || null;
+  if(!cu) return null;
+  const lista = mapasVisiveisDe(cu);
+  if(!lista.length) return null;
+  return lista.find(m => m.id === STATE.mindmapId) || lista[0];
 }
 async function ensureMindmapRow(userId){
-  let row = DB.mapasMentais.find(m => m.dono_id === userId);
-  if(row) return row;
-  const { data, error } = await sb.from("mapas_mentais").insert({ dono_id: userId }).select().single();
+  const cu = currentUser();
+  const meus = DB.mapasMentais.filter(m => m.dono_id === userId);
+  if(meus.length) return getViewedMindmapRow(cu) || meus[0];
+  const { data, error } = await sb.from("mapas_mentais").insert({ dono_id: userId, titulo: "Meu mapa" }).select().single();
   if(error){ toast("Erro ao criar mapa mental: " + error.message); return null; }
   DB.mapasMentais.push(data);
+  STATE.mindmapId = data.id;
   return data;
+}
+async function mmNovoMapa(){
+  const cu = currentUser(); if(!cu) return;
+  const nome = (prompt("Nome do novo mapa:", "Novo mapa") || "").trim();
+  if(!nome) return;
+  const { data, error } = await sb.from("mapas_mentais")
+    .insert({ dono_id: cu.id, titulo: nome, arvore: { id:"root", texto: nome, tipo:"conceito", status:"nao_iniciado", filhos: [] } })
+    .select().single();
+  if(error){ toast("Não consegui criar: " + error.message); return; }
+  DB.mapasMentais.push(data);
+  STATE.mindmapId = data.id;
+  STATE.mindmapFocoId = "root";
+  STATE.mmRecolhidos = {};
+  cacheDataLocally();
+  toast(`Mapa "${nome}" criado.`);
+  render();
+}
+async function mmRenomearMapa(){
+  const cu = currentUser(); const row = getViewedMindmapRow(cu);
+  if(!row || row.dono_id !== cu.id){ toast("Só o dono renomeia o mapa."); return; }
+  const nome = (prompt("Nome do mapa:", tituloMapa(row)) || "").trim();
+  if(!nome || nome === tituloMapa(row)) return;
+  const { error } = await sb.from("mapas_mentais").update({ titulo: nome }).eq("id", row.id);
+  if(error){ toast("Não consegui renomear: " + error.message); return; }
+  row.titulo = nome; cacheDataLocally(); render();
+}
+async function mmApagarMapa(){
+  const cu = currentUser(); const row = getViewedMindmapRow(cu);
+  if(!row || row.dono_id !== cu.id){ toast("Só o dono apaga o mapa."); return; }
+  const meus = DB.mapasMentais.filter(m => m.dono_id === cu.id);
+  if(meus.length <= 1){ toast("Este é o seu único mapa. Crie outro antes de apagar este."); return; }
+  const n = mmContar(row.arvore || { filhos: [] }).total;
+  if(!confirm(`Apagar o mapa "${tituloMapa(row)}"?\n\nSão ${n} ite${n===1?'m':'ns'}, e não dá para desfazer.`)) return;
+  const { error } = await sb.from("mapas_mentais").delete().eq("id", row.id);
+  if(error){ toast("Não consegui apagar: " + error.message); return; }
+  DB.mapasMentais = DB.mapasMentais.filter(m => m.id !== row.id);
+  STATE.mindmapId = null; STATE.mindmapFocoId = "root"; STATE.mmRecolhidos = {};
+  cacheDataLocally();
+  toast("Mapa apagado.");
+  render();
 }
 async function saveMindmapTree(rowId, tree){
   await mutate(sb.from("mapas_mentais").update({ arvore: tree, atualizado_em: new Date().toISOString() }).eq("id", rowId));
@@ -4643,8 +4708,9 @@ function renderMindmapRadial(cu, tree, foco, souDono, prefs){
 }
 
 function renderMindmapContent(cu){
-  if(!STATE.mindmapDonoId) STATE.mindmapDonoId = cu.id;
   let row = getViewedMindmapRow(cu);
+  // Mapa escolhido some (apagado, ou deixou de ser compartilhado): cai no primeiro.
+  if(row && STATE.mindmapId !== row.id) STATE.mindmapId = row.id;
   if(!row){
     return `<div class="card"><p class="empty-hint" style="margin-bottom:10px;">Você ainda não tem um mapa — crie o primeiro.</p>
       <button class="primary" onclick="ensureMindmapRow('${cu.id}').then(render)"><span style="margin-right:4px;">+</span>Criar meu mapa mental</button>
@@ -4660,12 +4726,18 @@ function renderMindmapContent(cu){
   const stats = mmContar(tree);
   const statsFoco = mmContar(foco);
 
-  const mapasVisiveis = DB.mapasMentais.filter(m => m.dono_id === cu.id || (m.compartilhado_com||[]).includes(cu.id));
-  const seletor = mapasVisiveis.length > 1 ? `<div style="margin-bottom:12px;">
-    <label class="field-label" for="mm-seletor">Mapa</label>
-    <select id="mm-seletor" style="width:auto;" onchange="STATE.mindmapDonoId=this.value;STATE.mindmapFocoId='root';render()">
-      ${mapasVisiveis.map(m => `<option value="${m.dono_id}" ${STATE.mindmapDonoId===m.dono_id?'selected':''}>${m.dono_id===cu.id?'Meu mapa':'Mapa de '+esc((getUser(m.dono_id)||{}).nome||'?')}</option>`).join("")}
-    </select></div>` : "";
+  const mapasVisiveis = mapasVisiveisDe(cu);
+  const seletor = `<div class="mm-barra-mapas">
+    <label class="field-label" for="mm-seletor" style="margin:0;">MAPA</label>
+    <select id="mm-seletor" style="width:auto;flex:1 1 220px;min-width:0;"
+      onchange="STATE.mindmapId=this.value;STATE.mindmapFocoId='root';STATE.mmRecolhidos={};render()">
+      ${mapasVisiveis.map(m => `<option value="${m.id}" ${row.id===m.id?'selected':''}>${esc(tituloMapa(m))}${m.dono_id!==cu.id?' — de '+esc(((getUser(m.dono_id)||{}).nome||'?').split(" ")[0]):''}</option>`).join("")}
+    </select>
+    <button class="small" onclick="mmNovoMapa()">+ Novo mapa</button>
+    ${souDono ? `<button class="small ghost" onclick="mmRenomearMapa()">Renomear</button>
+      <button class="small ghost" onclick="mmApagarMapa()">Apagar</button>` : ""}
+    <span class="muted-text">${mapasVisiveis.length === 1 ? "1 mapa" : mapasVisiveis.length + " mapas"}</span>
+  </div>`;
 
   const breadcrumb = caminho.map((n2,i) => {
     const t = mmTipo(n2);
