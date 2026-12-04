@@ -605,6 +605,7 @@ let STATE = {
   ntTituloPreset: "",
   aposLoginIrPara: null,
   mindmapId: null,
+  mmNomeMapa: null,
   mindmapFocoId: null,
   mindmapBusca: "",
   mindmapCompartilharOpen: false,
@@ -1070,6 +1071,7 @@ function render(){
   if(STATE.openTaskId){ document.body.insertAdjacentHTML("beforeend", renderTaskModal()); }
   if(STATE.avisarWa){ document.body.insertAdjacentHTML("beforeend", renderAvisoWaModal()); }
   if(STATE.mmEditor){ const cuMm = currentUser(); if(cuMm) document.body.insertAdjacentHTML("beforeend", renderMindmapEditor(cuMm)); }
+  if(STATE.mmNomeMapa){ const cuNm = currentUser(); if(cuNm) document.body.insertAdjacentHTML("beforeend", renderMapaNomeDialogo(cuNm)); }
   if(STATE.screen === "brainstorm" && STATE.brainstormTab === "mapa"){ mmAjustarRolagemArvore(); }
   if(STATE.searchOpen){ document.body.insertAdjacentHTML("beforeend", renderGlobalSearchOverlay()); }
   if(STATE.screen === "main" && STATE.tab === "equipe" && STATE.equipeSub === "desvios"){ setTimeout(renderDeviosChart, 0); }
@@ -3682,30 +3684,73 @@ async function ensureMindmapRow(userId){
   STATE.mindmapId = data.id;
   return data;
 }
-async function mmNovoMapa(){
-  const cu = currentUser(); if(!cu) return;
-  const nome = (prompt("Nome do novo mapa:", "Novo mapa") || "").trim();
-  if(!nome) return;
-  const { data, error } = await sb.from("mapas_mentais")
-    .insert({ dono_id: cu.id, titulo: nome, arvore: { id:"root", texto: nome, tipo:"conceito", status:"nao_iniciado", filhos: [] } })
-    .select().single();
-  if(error){ toast("Não consegui criar: " + error.message); return; }
-  DB.mapasMentais.push(data);
-  STATE.mindmapId = data.id;
-  STATE.mindmapFocoId = "root";
-  STATE.mmRecolhidos = {};
-  cacheDataLocally();
-  toast(`Mapa "${nome}" criado.`);
+// A caixa nativa do navegador (prompt) não aparece em app instalado nem em
+// navegador embutido: o nome do mapa é pedido no diálogo do próprio app.
+function mmNovoMapa(){
+  STATE.mmNomeMapa = { modo: "novo", valor: "" };
   render();
+  setTimeout(() => { const c = document.getElementById("mm-nome-mapa"); if(c){ c.focus(); c.select(); } }, 30);
 }
-async function mmRenomearMapa(){
+function mmRenomearMapa(){
   const cu = currentUser(); const row = getViewedMindmapRow(cu);
   if(!row || row.dono_id !== cu.id){ toast("Só o dono renomeia o mapa."); return; }
-  const nome = (prompt("Nome do mapa:", tituloMapa(row)) || "").trim();
-  if(!nome || nome === tituloMapa(row)) return;
+  STATE.mmNomeMapa = { modo: "renomear", valor: tituloMapa(row) };
+  render();
+  setTimeout(() => { const c = document.getElementById("mm-nome-mapa"); if(c){ c.focus(); c.select(); } }, 30);
+}
+function mmFecharNomeMapa(){ STATE.mmNomeMapa = null; render(); }
+function renderMapaNomeDialogo(cu){
+  const d = STATE.mmNomeMapa; if(!d) return "";
+  const criando = d.modo === "novo";
+  return `<div class="modal-overlay" onclick="if(event.target===this) mmFecharNomeMapa()">
+    <div class="modal" style="max-width:440px;" role="dialog" aria-modal="true" aria-labelledby="mm-nome-titulo">
+      <h2 id="mm-nome-titulo" style="margin-bottom:4px;">${criando ? "Novo mapa mental" : "Renomear mapa"}</h2>
+      <p class="muted-text" style="margin-bottom:16px;">${criando
+        ? "O nome aparece no seletor e vira a bolha central do mapa."
+        : "Só muda o nome na lista; o mapa continua igual."}</p>
+      <label class="field-label" for="mm-nome-mapa">Nome do mapa</label>
+      <input id="mm-nome-mapa" type="text" maxlength="80" value="${esc(d.valor)}"
+        placeholder="Ex.: Cabine de Jateamento" style="margin-bottom:18px;"
+        oninput="STATE.mmNomeMapa.valor=this.value"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();mmConfirmarNomeMapa();}if(event.key==='Escape'){mmFecharNomeMapa();}" />
+      <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+        <button class="ghost" onclick="mmFecharNomeMapa()">Cancelar</button>
+        <button onclick="mmConfirmarNomeMapa()">${criando ? "Criar mapa" : "Salvar nome"}</button>
+      </div>
+    </div></div>`;
+}
+async function mmConfirmarNomeMapa(){
+  const d = STATE.mmNomeMapa; if(!d) return;
+  const cu = currentUser(); if(!cu) return;
+  const nome = (d.valor || "").trim();
+  if(!nome){ toast("Dê um nome ao mapa."); const c = document.getElementById("mm-nome-mapa"); if(c) c.focus(); return; }
+
+  if(d.modo === "novo"){
+    const { data, error } = await sb.from("mapas_mentais")
+      .insert({ dono_id: cu.id, titulo: nome, arvore: { id:"root", texto: nome, tipo:"conceito", status:"nao_iniciado", filhos: [] } })
+      .select().single();
+    if(error){ toast("Não consegui criar: " + error.message); return; }
+    DB.mapasMentais.push(data);
+    STATE.mindmapId = data.id;
+    STATE.mindmapFocoId = "root";
+    STATE.mmRecolhidos = {};
+    STATE.mmNomeMapa = null;
+    cacheDataLocally();
+    toast(`Mapa "${nome}" criado.`);
+    render();
+    return;
+  }
+
+  const row = getViewedMindmapRow(cu);
+  if(!row || row.dono_id !== cu.id){ STATE.mmNomeMapa = null; render(); return; }
+  if(nome === tituloMapa(row)){ STATE.mmNomeMapa = null; render(); return; }
   const { error } = await sb.from("mapas_mentais").update({ titulo: nome }).eq("id", row.id);
   if(error){ toast("Não consegui renomear: " + error.message); return; }
-  row.titulo = nome; cacheDataLocally(); render();
+  row.titulo = nome;
+  STATE.mmNomeMapa = null;
+  cacheDataLocally();
+  toast("Nome alterado.");
+  render();
 }
 async function mmApagarMapa(){
   const cu = currentUser(); const row = getViewedMindmapRow(cu);
