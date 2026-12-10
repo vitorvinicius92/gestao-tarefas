@@ -5091,42 +5091,115 @@ function renderLoginForm(){
     <button class="btn-cta" style="margin:8px 0 14px;" onclick="doLogin()" ${STATE.busy?'disabled':''}>${STATE.busy?'Entrando…':'Entrar &#8594;'}</button>
     <div class="auth-divider">ou</div>
     <button style="width:100%;margin-bottom:14px;" onclick="openSalasFromMenu()"><span style="margin-right:6px;">&#127970;</span>Calendário das salas de reunião</button>
-    <p style="text-align:center;font-size:13px;">Ainda não tem acesso? <button class="link-btn" onclick="STATE.authMode='signup';render()">Criar conta</button></p>
+    <p style="text-align:center;font-size:13px;">Ainda não tem acesso? <button class="link-btn" onclick="abrirCadastro()">Criar conta</button></p>
   `;
 }
+let CADASTRO = { carregando:false, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[] };
+async function abrirCadastro(){
+  STATE.authMode = "signup";
+  CADASTRO = { carregando:true, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[] };
+  render();
+  const [emp, ctr] = await Promise.all([
+    sb.rpc("empresas_para_cadastro"),
+    sb.rpc("contratos_para_cadastro")
+  ]);
+  CADASTRO.carregando = false;
+  if(emp.error || ctr.error){
+    CADASTRO.erro = (emp.error || ctr.error).message;
+  }else{
+    CADASTRO.empresas = emp.data || [];
+    CADASTRO.contratos = ctr.data || [];
+  }
+  preencherEmpresasCadastro();
+}
+function opcoesCadastro(lista, vazio){
+  return `<option value="">${esc(vazio)}</option>` + lista.map(i=>`<option value="${i.id}">${esc(i.nome)}${i.cargo?" — "+esc(i.cargo):""}</option>`).join("");
+}
+function preencherEmpresasCadastro(){
+  const sel = document.getElementById("su-empresa");
+  if(!sel) return;
+  const aviso = document.getElementById("su-aviso");
+  if(aviso) aviso.textContent = CADASTRO.erro ? "Não consegui carregar as empresas e contratos. Verifique a conexão e tente de novo." : "";
+  sel.innerHTML = opcoesCadastro(CADASTRO.empresas, "Selecione a empresa");
+  // uma empresa só: já vem escolhida, ninguém precisa clicar
+  if(CADASTRO.empresas.length === 1){ sel.value = CADASTRO.empresas[0].id; }
+  cadastroEmpresaMudou();
+}
+function cadastroEmpresaMudou(){
+  const empresaId = (document.getElementById("su-empresa")||{}).value || "";
+  const sel = document.getElementById("su-contrato");
+  if(!sel) return;
+  const cts = CADASTRO.contratos.filter(c => c.empresa_id === empresaId);
+  sel.innerHTML = opcoesCadastro(cts, empresaId ? "Selecione o contrato" : "Escolha a empresa primeiro");
+  sel.disabled = !empresaId;
+  cadastroContratoMudou();
+}
+async function cadastroContratoMudou(){
+  const contratoId = (document.getElementById("su-contrato")||{}).value || "";
+  const lider = document.getElementById("su-lider");
+  const equipe = document.getElementById("su-equipe");
+  const espec = document.getElementById("su-especialidade");
+  if(!lider || !equipe || !espec) return;
+  if(!contratoId){
+    CADASTRO.lideres = []; CADASTRO.equipes = []; CADASTRO.especialidades = [];
+    lider.innerHTML = `<option value="">Escolha o contrato primeiro</option>`;
+    equipe.innerHTML = `<option value="">Escolha o contrato primeiro</option>`;
+    espec.innerHTML = `<option value="">Escolha o contrato primeiro</option>`;
+    lider.disabled = equipe.disabled = espec.disabled = true;
+    return;
+  }
+  lider.innerHTML = equipe.innerHTML = espec.innerHTML = `<option value="">Carregando…</option>`;
+  lider.disabled = equipe.disabled = espec.disabled = true;
+  const [l, e, es] = await Promise.all([
+    sb.rpc("lideres_para_cadastro", { p_contrato: contratoId }),
+    sb.rpc("equipes_para_cadastro", { p_contrato: contratoId }),
+    sb.rpc("especialidades_para_cadastro", { p_contrato: contratoId })
+  ]);
+  // o contrato pode ter mudado enquanto isso: só preenche se ainda for o mesmo
+  if(((document.getElementById("su-contrato")||{}).value || "") !== contratoId) return;
+  CADASTRO.lideres = l.error ? [] : (l.data || []);
+  CADASTRO.equipes = e.error ? [] : (e.data || []);
+  CADASTRO.especialidades = es.error ? [] : (es.data || []);
+  lider.innerHTML = opcoesCadastro(CADASTRO.lideres, "Sou o topo da hierarquia (sem líder)");
+  equipe.innerHTML = opcoesCadastro(CADASTRO.equipes, "Sem equipe definida");
+  espec.innerHTML = opcoesCadastro(CADASTRO.especialidades, "Sem especialidade definida");
+  lider.disabled = equipe.disabled = espec.disabled = false;
+}
 function renderSignupForm(){
-  const lideres = DB.usuarios.filter(u => u.ativo !== false);
+  const carregando = CADASTRO.carregando;
   return `
     <h1 style="text-align:center;margin-bottom:4px;">Criar conta</h1>
-    <p class="muted-text" style="text-align:center;margin-bottom:18px;">Escolha quem é seu líder direto na hierarquia.</p>
-    <label class="field-label">Nome completo</label>
+    <p class="muted-text" style="text-align:center;margin-bottom:18px;">Diga em que contrato você trabalha e quem é seu líder direto.</p>
+    <p id="su-aviso" style="color:#c0392b;font-size:12.5px;margin:0 0 10px;text-align:center;"></p>
+    <label class="field-label" for="su-empresa">Empresa</label>
+    <select id="su-empresa" style="min-height:44px;margin-bottom:10px;" onchange="cadastroEmpresaMudou()">
+      <option value="">${carregando ? "Carregando…" : "Selecione a empresa"}</option>
+    </select>
+    <label class="field-label" for="su-contrato">Contrato</label>
+    <select id="su-contrato" style="min-height:44px;margin-bottom:10px;" onchange="cadastroContratoMudou()" disabled>
+      <option value="">${carregando ? "Carregando…" : "Escolha a empresa primeiro"}</option>
+    </select>
+    <label class="field-label" for="su-nome">Nome completo</label>
     <input id="su-nome" style="margin-bottom:10px;" />
-    <label class="field-label">Cargo</label>
+    <label class="field-label" for="su-cargo">Cargo</label>
     <input id="su-cargo" style="margin-bottom:10px;" />
-    <label class="field-label">Equipe</label>
-    <select id="su-equipe" style="margin-bottom:10px;">
-      <option value="">Sem equipe definida</option>
-      ${DB.equipes.map(e=>`<option value="${e.id}">${esc(e.nome)}</option>`).join("")}
-      <option value="__nova__">+ Cadastrar nova equipe</option>
+    <label class="field-label" for="su-equipe">Equipe</label>
+    <select id="su-equipe" style="min-height:44px;margin-bottom:10px;" disabled>
+      <option value="">Escolha o contrato primeiro</option>
     </select>
-    <input id="su-nova-equipe" placeholder="Nome da nova equipe" style="display:none;margin-bottom:10px;" />
-    <label class="field-label">Especialidade</label>
-    <select id="su-especialidade" style="margin-bottom:10px;">
-      <option value="">Sem especialidade definida</option>
-      ${DB.especialidades.map(e=>`<option value="${e.id}">${esc(e.nome)}</option>`).join("")}
-      <option value="__nova__">+ Cadastrar nova especialidade</option>
+    <label class="field-label" for="su-especialidade">Especialidade</label>
+    <select id="su-especialidade" style="min-height:44px;margin-bottom:10px;" disabled>
+      <option value="">Escolha o contrato primeiro</option>
     </select>
-    <input id="su-nova-especialidade" placeholder="Nome da nova especialidade" style="display:none;margin-bottom:10px;" />
-    <label class="field-label">Seu líder direto</label>
-    <select id="su-lider" style="margin-bottom:10px;">
-      <option value="">Sou o topo da hierarquia (sem líder)</option>
-      ${lideres.map(l=>`<option value="${l.id}">${esc(l.nome)} — ${esc(l.cargo)}</option>`).join("")}
+    <label class="field-label" for="su-lider">Seu líder direto</label>
+    <select id="su-lider" style="min-height:44px;margin-bottom:10px;" disabled>
+      <option value="">Escolha o contrato primeiro</option>
     </select>
-    <label class="field-label">E-mail</label>
+    <label class="field-label" for="su-email">E-mail</label>
     <div class="input-icon-wrap"><span class="icon-left">&#9993;</span><input id="su-email" type="email" /></div>
-    <label class="field-label">Senha</label>
+    <label class="field-label" for="su-senha">Senha</label>
     <div class="input-icon-wrap"><span class="icon-left">&#128274;</span><input id="su-senha" type="password" /><button type="button" class="icon-right" onclick="togglePasswordVisibility('su-senha', this)" aria-label="Mostrar senha">&#128065;</button></div>
-    <button class="btn-cta" style="margin-top:4px;margin-bottom:10px;" onclick="doSignup()" ${STATE.busy?'disabled':''}>${STATE.busy?'Criando…':'Criar conta &#8594;'}</button>
+    <button id="su-btn" class="btn-cta" style="margin-top:4px;margin-bottom:10px;" onclick="doSignup()">Criar conta &#8594;</button>
     <p style="text-align:center;font-size:13px;">Já tem conta? <button class="link-btn" onclick="STATE.authMode='login';render()">Entrar</button></p>
   `;
 }
@@ -5150,21 +5223,29 @@ async function resolveExtensibleId(table, selectId, newInputId, label){
   return data.id;
 }
 async function doSignup(){
-  const nome = document.getElementById("su-nome").value.trim();
-  const cargo = document.getElementById("su-cargo").value.trim();
-  const liderId = document.getElementById("su-lider").value || null;
-  const equipeId = await resolveExtensibleId("equipes", "su-equipe", "su-nova-equipe", "equipe");
-  const especialidadeId = await resolveExtensibleId("especialidades", "su-especialidade", "su-nova-especialidade", "especialidade");
-  const email = document.getElementById("su-email").value.trim();
-  const senha = document.getElementById("su-senha").value;
-  if(!nome || !cargo || !email || !senha){ toast("Preencha todos os campos."); return; }
-  STATE.busy = true; render();
+  const v = id => (document.getElementById(id) || {}).value || "";
+  const nome = v("su-nome").trim();
+  const cargo = v("su-cargo").trim();
+  const empresaId = v("su-empresa");
+  const contratoId = v("su-contrato");
+  const liderId = v("su-lider") || null;
+  const equipeId = v("su-equipe") || null;
+  const especialidadeId = v("su-especialidade") || null;
+  const email = v("su-email").trim();
+  const senha = v("su-senha");
+  if(!empresaId){ toast("Escolha a empresa."); return; }
+  if(!contratoId){ toast("Escolha o contrato em que você trabalha."); return; }
+  if(!nome || !cargo || !email || !senha){ toast("Preencha nome, cargo, e-mail e senha."); return; }
+  // sem render() aqui: um novo render apagaria o que a pessoa acabou de digitar
+  const btn = document.getElementById("su-btn");
+  if(btn){ btn.disabled = true; btn.textContent = "Criando…"; }
   const { data, error } = await sb.auth.signUp({
     email, password: senha,
-    options: { data: { nome, cargo, lider_id: liderId, equipe_id: equipeId, especialidade_id: especialidadeId } }
+    options: { data: { nome, cargo, lider_id: liderId, equipe_id: equipeId,
+                       especialidade_id: especialidadeId, empresa_id: empresaId, contrato_id: contratoId } }
   });
-  STATE.busy = false;
-  if(error){ toast("Erro ao criar conta: " + error.message); render(); return; }
+  if(btn){ btn.disabled = false; btn.innerHTML = "Criar conta &#8594;"; }
+  if(error){ toast("Erro ao criar conta: " + error.message); return; }
   if(data.session){ await afterLogin(data.session); }
   else{ toast("Conta criada! Verifique seu e-mail para confirmar antes de entrar."); STATE.authMode = "login"; go("login"); }
 }
@@ -6008,7 +6089,7 @@ function renderGerenciarEquipe(cu){
   const reports = getDirectReports(cu.id);
   return `
     <div class="card" style="margin-bottom:16px;background:var(--accent-bg);border-color:#f0cfa8;">
-      <p style="font-size:12.5px;margin:0;">Para adicionar alguém ao seu time, peça que a pessoa acesse este mesmo link, clique em <strong>"Criar conta"</strong> e escolha <strong>${esc(cu.nome)}</strong> como líder direto durante o cadastro.</p>
+      <p style="font-size:12.5px;margin:0;">Para adicionar alguém ao seu time, peça que a pessoa acesse este mesmo link, clique em <strong>"Criar conta"</strong> e, no cadastro, escolha a empresa, o contrato <strong>${esc(contratoAtual() ? contratoAtual().nome : "em que ela vai trabalhar")}</strong> e <strong>${esc(cu.nome)}</strong> como líder direto.</p>
     </div>
     <p class="muted-text" style="margin-bottom:12px;">Você só pode remover ou editar dados de quem está ligado diretamente a você.</p>
     <div style="display:flex;flex-direction:column;gap:10px;">
