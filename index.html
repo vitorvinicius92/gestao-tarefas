@@ -613,6 +613,7 @@ let STATE = {
   painelSetor: "todos",
   painelContrato: "todos",
   orgContrato: "todos",
+  editandoPessoa: null,
   painelStatus: "todos",
   editarTarefaId: null,
   transferirTarefaId: null,
@@ -1074,6 +1075,7 @@ function render(){
   if(STATE.avisarWa){ document.body.insertAdjacentHTML("beforeend", renderAvisoWaModal()); }
   if(STATE.mmEditor){ const cuMm = currentUser(); if(cuMm) document.body.insertAdjacentHTML("beforeend", renderMindmapEditor(cuMm)); }
   if(STATE.mmNomeMapa){ const cuNm = currentUser(); if(cuNm) document.body.insertAdjacentHTML("beforeend", renderMapaNomeDialogo(cuNm)); }
+  if(STATE.editandoPessoa){ const cuEp = currentUser(); if(cuEp) document.body.insertAdjacentHTML("beforeend", renderEditorPessoa(cuEp)); }
   if(STATE.screen === "brainstorm" && STATE.brainstormTab === "mapa"){ mmAjustarRolagemArvore(); }
   if(STATE.searchOpen){ document.body.insertAdjacentHTML("beforeend", renderGlobalSearchOverlay()); }
   if(STATE.screen === "main" && STATE.tab === "equipe" && STATE.equipeSub === "desvios"){ setTimeout(renderDeviosChart, 0); }
@@ -2812,10 +2814,21 @@ async function alternarContrato(id){
 async function mudarContratoDe(usuarioId, contratoId){
   const u = getUser(usuarioId); if(!u) return;
   const valor = contratoId || null;
-  const { error } = await sb.from("usuarios").update({ contrato_id: valor }).eq("id", usuarioId);
+  if(!valor){
+    const { error } = await sb.from("usuarios").update({ contrato_id: null }).eq("id", usuarioId);
+    if(error){ toast("Não consegui: " + error.message); render(); return; }
+    u.contrato_id = null; cacheDataLocally(); render(); return;
+  }
+  // Pelo banco, numa operação só: a leitura de tarefas corta por contrato, então
+  // mover a pessoa sem levar as tarefas em aberto a deixaria sem ver o próprio
+  // trabalho.
+  const { data, error } = await sb.rpc("mover_pessoa_de_contrato", {
+    p_pessoa: usuarioId, p_contrato: valor, p_levar_tarefas: true });
   if(error){ toast("Não consegui: " + error.message); render(); return; }
-  u.contrato_id = valor; cacheDataLocally();
-  toast(`${u.nome.split(" ")[0]} agora está em ${valor ? nomeContratoCurto(valor) : "nenhum contrato"}.`);
+  const movidas = Array.isArray(data) ? (data[0] && (data[0].tarefas_movidas ?? data[0])) : data;
+  await loadAll();
+  toast(`${u.nome.split(" ")[0]} agora está em ${nomeContratoCurto(valor)}`
+        + (movidas ? ` — ${movidas} tarefa(s) em aberto foram junto.` : "."));
   render();
 }
 async function alternarCorporativo(usuarioId){
@@ -2955,6 +2968,7 @@ function renderEstruturaHierarquia(){
             <div class="muted-text">${esc(p.cargo)}</div>
           </div>
           ${nLiderados ? `<span class="badge team">${nLiderados} liderado${nLiderados===1?'':'s'}</span>` : ""}
+          <button class="small" onclick="abrirEditorPessoa('${p.id}')">Editar</button>
         </div>
         <div class="estrutura-grid">
           <div>
@@ -2984,6 +2998,148 @@ function renderEstruturaHierarquia(){
   </div>`;
 }
 
+// ---------- Editor completo de pessoa (somente mestre) ----------
+function abrirEditorPessoa(id){
+  const cu = currentUser();
+  if(!ehMestre(cu)){ toast("Somente o mestre do app edita outras pessoas."); return; }
+  STATE.editandoPessoa = id;
+  render();
+}
+function fecharEditorPessoa(){ STATE.editandoPessoa = null; render(); }
+function editorPessoaEmpresaMudou(){
+  const empresaId = (document.getElementById("ep-empresa")||{}).value || "";
+  const sel = document.getElementById("ep-contrato");
+  if(!sel) return;
+  const cts = DB.contratos.filter(c => c.empresa_id === empresaId && c.ativo !== false);
+  sel.innerHTML = `<option value="">Sem contrato (corporativo)</option>`
+    + cts.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join("");
+  sel.disabled = !empresaId;
+}
+function renderEditorPessoa(cu){
+  const p = getUser(STATE.editandoPessoa);
+  if(!p) return "";
+  const proibidos = new Set(getSubtreeIds(p.id));
+  const lideres = DB.usuarios.filter(u => u.ativo !== false && !proibidos.has(u.id))
+    .sort((a,b) => a.nome.localeCompare(b.nome));
+  const liderAtual = p.lider_id ? getUser(p.lider_id) : null;
+  if(liderAtual && !lideres.some(o => o.id === liderAtual.id)) lideres.unshift(liderAtual);
+  const contratos = DB.contratos.filter(c => c.empresa_id === p.empresa_id && c.ativo !== false);
+  const campo = (id, rotulo, valor, tipo) => `<label class="field-label" for="${id}">${esc(rotulo)}</label>
+    <input id="${id}" type="${tipo||"text"}" value="${esc(valor || "")}" style="min-height:44px;margin-bottom:10px;" />`;
+  return `<div class="modal-overlay" onclick="if(event.target===this) fecharEditorPessoa()">
+    <div class="modal" style="max-width:560px;max-height:88vh;overflow:auto;" role="dialog" aria-modal="true" aria-labelledby="ep-titulo">
+      <h2 id="ep-titulo" style="margin-bottom:4px;">Editar ${esc(p.nome)}</h2>
+      <p class="muted-text" style="margin-bottom:16px;">${esc(p.email || "sem e-mail")} · o e-mail e a senha só a própria pessoa muda.</p>
+
+      ${campo("ep-nome","Nome completo",p.nome)}
+      ${campo("ep-cargo","Cargo",p.cargo)}
+      ${campo("ep-telefone","Telefone",p.telefone)}
+
+      <label class="field-label" for="ep-empresa">Empresa</label>
+      <select id="ep-empresa" style="min-height:44px;margin-bottom:10px;" onchange="editorPessoaEmpresaMudou()">
+        <option value="">Sem empresa</option>
+        ${DB.empresas.filter(e => e.ativa !== false).map(e => `<option value="${e.id}" ${p.empresa_id===e.id?'selected':''}>${esc(e.nome)}</option>`).join("")}
+      </select>
+
+      <label class="field-label" for="ep-contrato">Contrato</label>
+      <select id="ep-contrato" style="min-height:44px;margin-bottom:4px;" ${p.empresa_id?'':'disabled'}>
+        <option value="">Sem contrato (corporativo)</option>
+        ${contratos.map(c => `<option value="${c.id}" ${p.contrato_id===c.id?'selected':''}>${esc(c.nome)}</option>`).join("")}
+      </select>
+      <p class="muted-text" style="margin:0 0 12px;">Ao trocar de contrato, as tarefas em aberto vão junto. Sem contrato, a pessoa vira corporativa e enxerga todos os contratos da empresa.</p>
+
+      <label class="field-label" for="ep-lider">Líder direto</label>
+      <select id="ep-lider" style="min-height:44px;margin-bottom:10px;">
+        <option value="" ${!p.lider_id?'selected':''}>Topo da hierarquia (sem líder)</option>
+        ${lideres.map(o => `<option value="${o.id}" ${p.lider_id===o.id?'selected':''}>${esc(o.nome)} — ${esc(o.cargo)}</option>`).join("")}
+      </select>
+
+      <label class="field-label" for="ep-equipe">Equipe</label>
+      <select id="ep-equipe" style="min-height:44px;margin-bottom:10px;">
+        <option value="" ${!p.equipe_id?'selected':''}>Sem equipe definida</option>
+        ${DB.equipes.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(e => `<option value="${e.id}" ${p.equipe_id===e.id?'selected':''}>${esc(e.nome)}${e.padrao?" (padrão)":""}</option>`).join("")}
+      </select>
+
+      <label class="field-label" for="ep-esp">Especialidade</label>
+      <select id="ep-esp" style="min-height:44px;margin-bottom:10px;">
+        <option value="" ${!p.especialidade_id?'selected':''}>Sem especialidade</option>
+        ${DB.especialidades.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(e => `<option value="${e.id}" ${p.especialidade_id===e.id?'selected':''}>${esc(e.nome)}</option>`).join("")}
+      </select>
+
+      <div class="row" style="gap:10px;flex-wrap:wrap;">
+        <div style="flex:1 1 150px;">${campo("ep-admissao","Admissão",p.data_admissao,"date")}</div>
+        <div style="flex:1 1 150px;">${campo("ep-nascimento","Nascimento",p.data_nascimento,"date")}</div>
+        <div style="flex:1 1 150px;">${campo("ep-ferias","Último retorno de férias",p.ultimo_retorno_ferias,"date")}</div>
+      </div>
+
+      <label class="row" style="gap:8px;align-items:center;margin:4px 0 16px;cursor:pointer;">
+        <input id="ep-ativo" type="checkbox" style="width:auto;" ${p.ativo!==false?'checked':''} />
+        <span style="font-size:13px;">Pessoa ativa${p.id===cu.id?" (você)":""}</span>
+      </label>
+
+      <div class="row" style="gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+        <button class="ghost" style="min-height:44px;" onclick="fecharEditorPessoa()">Cancelar</button>
+        <button id="ep-salvar" style="min-height:44px;" onclick="salvarEditorPessoa()">Salvar</button>
+      </div>
+    </div></div>`;
+}
+async function salvarEditorPessoa(){
+  const cu = currentUser();
+  const p = getUser(STATE.editandoPessoa);
+  if(!p || !ehMestre(cu)) return;
+  const v = id => (document.getElementById(id)||{}).value || "";
+  const nome = v("ep-nome").trim();
+  const cargo = v("ep-cargo").trim();
+  if(!nome || !cargo){ toast("Nome e cargo não podem ficar em branco."); return; }
+  const lider = v("ep-lider") || null;
+  if(lider && getSubtreeIds(p.id).indexOf(lider) !== -1){ toast("Não dá: isso criaria um laço na hierarquia."); return; }
+  const empresaId = v("ep-empresa") || null;
+  const contratoId = v("ep-contrato") || null;
+  const ativoEl = document.getElementById("ep-ativo");
+  const ativo = ativoEl ? ativoEl.checked : true;
+  if(p.id === cu.id && !ativo){ toast("Não dá para desativar você mesmo."); return; }
+
+  const btn = document.getElementById("ep-salvar");
+  if(btn){ btn.disabled = true; btn.textContent = "Salvando…"; }
+
+  const patch = {
+    nome, cargo, telefone: v("ep-telefone").trim() || null,
+    lider_id: lider, equipe_id: v("ep-equipe") || null, especialidade_id: v("ep-esp") || null,
+    data_admissao: v("ep-admissao") || null, data_nascimento: v("ep-nascimento") || null,
+    ultimo_retorno_ferias: v("ep-ferias") || null, ativo
+  };
+  const { error } = await sb.from("usuarios").update(patch).eq("id", p.id);
+  if(error){
+    if(btn){ btn.disabled = false; btn.textContent = "Salvar"; }
+    toast("Erro ao salvar: " + error.message); return;
+  }
+
+  // vínculo muda por fora: a função do banco leva as tarefas em aberto junto
+  let aviso = "";
+  const trocouVinculo = (contratoId || null) !== (p.contrato_id || null)
+                     || (empresaId || null) !== (p.empresa_id || null);
+  if(trocouVinculo){
+    if(contratoId){
+      const { data, error: e2 } = await sb.rpc("mover_pessoa_de_contrato", {
+        p_pessoa: p.id, p_contrato: contratoId, p_levar_tarefas: true });
+      if(e2){ toast("Dados salvos, mas o contrato não mudou: " + e2.message); }
+      else {
+        const movidas = Array.isArray(data) ? (data[0] && (data[0].tarefas_movidas ?? data[0])) : data;
+        if(movidas) aviso = ` ${movidas} tarefa(s) em aberto foram para o novo contrato.`;
+      }
+    }else{
+      const { error: e3 } = await sb.from("usuarios")
+        .update({ contrato_id: null, empresa_id: empresaId, corporativo: true }).eq("id", p.id);
+      if(e3) toast("Dados salvos, mas o contrato não mudou: " + e3.message);
+      else aviso = " Agora é corporativo e enxerga todos os contratos da empresa.";
+    }
+  }
+
+  STATE.editandoPessoa = null;
+  await loadAll();
+  toast(`${nome.split(" ")[0]} atualizado.` + aviso);
+  render();
+}
 async function salvarEstruturaPessoa(id){
   const p = getUser(id);
   if(!p) return;
@@ -3021,7 +3177,11 @@ function renderEstruturaEquipes(cu){
     const membros = DB.usuarios.filter(u => u.equipe_id === e.id && u.ativo !== false).length;
     return `<div class="row" style="gap:8px;align-items:center;">
       <input id="eq-nome-${e.id}" value="${esc(e.nome)}" style="flex:1;min-width:0;" />
-      ${selo(e.contrato_id, cu)}
+      ${e.padrao ? "" : selo(e.contrato_id, cu)}
+      ${ehMestre(cu)
+        ? `<label class="row" style="gap:4px;align-items:center;cursor:pointer;font-size:11.5px;white-space:nowrap;" title="Equipe padrão existe em toda empresa e todo contrato">
+            <input type="checkbox" style="width:auto;min-height:22px;" ${e.padrao?'checked':''} onchange="alternarEquipePadrao('${e.id}')" />padrão</label>`
+        : (e.padrao ? `<span class="badge accent" title="Existe em toda empresa e todo contrato">padrão</span>` : "")}
       <span class="badge team">${membros}</span>
       <button class="small" onclick="renomearEquipe('${e.id}')">Salvar</button>
       <button class="small ghost" title="${membros ? 'Mova as pessoas antes de remover' : 'Remover equipe'}" ${membros ? 'disabled' : ''} onclick="removerEquipe('${e.id}')"><span style="color:${membros?'var(--text-3)':'var(--danger)'};">&#128465;</span></button>
@@ -3042,7 +3202,10 @@ function renderEstruturaEquipes(cu){
     <div style="display:flex;flex-direction:column;gap:8px;">
       ${DB.equipes.map(linhaEquipe).join("") || `<p class="empty-hint" style="padding:8px 0;">Nenhuma equipe cadastrada.</p>`}
     </div>
-    ${escolhaContratoHtml("eq-nova-contrato", cu, "Contrato da nova equipe")}
+    ${ehMestre(cu) ? `<label class="row" style="gap:6px;align-items:center;cursor:pointer;margin-top:12px;font-size:12.5px;">
+      <input id="eq-nova-padrao" type="checkbox" style="width:auto;" checked onchange="document.getElementById('eq-nova-contrato') && (document.getElementById('eq-nova-contrato').parentElement.style.display = this.checked ? 'none' : '')" />
+      Equipe padrão — existe em toda empresa e todo contrato</label>` : ""}
+    <div style="${ehMestre(cu) ? 'display:none;' : ''}">${escolhaContratoHtml("eq-nova-contrato", cu, "Contrato da nova equipe")}</div>
     <div class="row" style="gap:8px;margin-top:12px;">
       <input id="eq-nova" placeholder="Nome da nova equipe" style="flex:1;min-width:0;" />
       <button class="small primary" onclick="criarEquipe()">Adicionar</button>
@@ -3067,6 +3230,16 @@ function renderEstruturaPreview(){
   ${renderOrgTree()}`;
 }
 
+async function alternarEquipePadrao(id){
+  const e = DB.equipes.find(x => x.id === id); if(!e) return;
+  const novo = !e.padrao;
+  const patch = novo ? { padrao: true, contrato_id: null } : { padrao: false };
+  const { error } = await sb.from("equipes").update(patch).eq("id", id);
+  if(error){ toast("Não consegui: " + error.message); render(); return; }
+  e.padrao = novo; if(novo) e.contrato_id = null;
+  toast(novo ? `${e.nome} agora existe em todos os contratos.` : `${e.nome} deixou de ser padrão — defina o contrato dela.`);
+  await loadAll(); render();
+}
 async function renomearEquipe(id){
   const campo = document.getElementById("eq-nome-" + id);
   const nome = campo ? campo.value.trim() : "";
@@ -3101,9 +3274,16 @@ async function criarEquipe(){
   const campo = document.getElementById("eq-nova");
   const nome = campo ? campo.value.trim() : "";
   if(!nome){ toast("Informe o nome da nova equipe."); return; }
-  const contratoId = contratoEscolhido("eq-nova-contrato", cu);
-  if(contratoId === null){ toast("Escolha o contrato da nova equipe."); return; }
-  const linha = contratoId === undefined ? { nome } : { nome, contrato_id: contratoId };
+  const padraoEl = document.getElementById("eq-nova-padrao");
+  const padrao = !!(padraoEl && padraoEl.checked);
+  let linha;
+  if(padrao){
+    linha = { nome, padrao: true };
+  }else{
+    const contratoId = contratoEscolhido("eq-nova-contrato", cu);
+    if(contratoId === null){ toast("Escolha o contrato da nova equipe."); return; }
+    linha = contratoId === undefined ? { nome } : { nome, contrato_id: contratoId };
+  }
   const { data, error } = await sb.from("equipes").insert(linha).select().single();
   if(error){ toast("Erro ao criar equipe: " + error.message); return; }
   DB.equipes.push(data);
@@ -5102,66 +5282,43 @@ function renderMapaEquipeContent(cu){
   `;
   return `<div class="app-layout"><div class="container" style="margin:0;flex:1;min-width:0;max-width:none;">${main}</div><div class="sidebar-panel" style="display:block;position:static;">${side}</div></div>`;
 }
-function cartaoEquipe(eq){
-  const membros = DB.usuarios.filter(u => u.equipe_id === eq.id && u.ativo !== false);
-  return `<div class="equipe-card">
-    <div class="equipe-header">
-      <span style="font-weight:800;font-size:14px;">${esc(eq.nome)}</span>
-      <span class="badge team">${membros.length} pessoa${membros.length===1?'':'s'}</span>
-    </div>
-    <div class="equipe-members">
-      ${membros.length ? membros.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
-        <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}</div><div class="muted-text">${esc(m.cargo)}</div></div>
-        ${especialidadeNome(m.especialidade_id) ? `<span class="badge accent">${esc(especialidadeNome(m.especialidade_id))}</span>` : ""}
-      </div>`).join("") : `<p class="empty-hint" style="padding:10px 0;">Ninguém nessa equipe ainda.</p>`}
-    </div>
-  </div>`;
-}
 function renderEquipesPorContrato(cu, semEquipe){
-  const grupos = new Map();
-  DB.equipes.forEach(eq => {
-    const chave = eq.contrato_id || "";
-    if(!grupos.has(chave)) grupos.set(chave, []);
-    grupos.get(chave).push(eq);
-  });
-  const ordenadas = [...grupos.entries()].sort((a,b) =>
-    (nomeContrato(a[0]) || "Corporativo (sem contrato)").localeCompare(nomeContrato(b[0]) || "Corporativo (sem contrato)"));
-  const blocoSemEquipe = pessoas => pessoas.length ? `<div class="equipe-card">
-      <div class="equipe-header" style="background:var(--steel-700);">
-        <span style="font-weight:800;font-size:14px;">Sem equipe definida</span>
-        <span class="badge team">${pessoas.length} pessoa${pessoas.length===1?'':'s'}</span>
+  // As equipes padrão existem em todo contrato, então o agrupamento é pelo
+  // contrato das PESSOAS, não pelo da equipe: contrato -> equipe -> gente dele.
+  const vivos = DB.usuarios.filter(u => u.ativo !== false);
+  const chaves = [...new Set(vivos.map(u => u.contrato_id || ""))]
+    .sort((a,b) => (nomeContrato(a) || "Corporativo (sem contrato)").localeCompare(nomeContrato(b) || "Corporativo (sem contrato)"));
+  const cartao = (eq, membros) => `<div class="equipe-card">
+      <div class="equipe-header">
+        <span style="font-weight:800;font-size:14px;">${esc(eq ? eq.nome : "Sem equipe definida")}${eq && eq.padrao ? ` <span class="badge accent" style="font-weight:700;">padrão</span>` : ""}</span>
+        <span class="badge team">${membros.length} pessoa${membros.length===1?'':'s'}</span>
       </div>
       <div class="equipe-members">
-        ${pessoas.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
+        ${membros.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
           <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}</div><div class="muted-text">${esc(m.cargo)}</div></div>
           ${especialidadeNome(m.especialidade_id) ? `<span class="badge accent">${esc(especialidadeNome(m.especialidade_id))}</span>` : ""}
         </div>`).join("")}
       </div>
-    </div>` : "";
-  return `<h1 style="margin-bottom:4px;">Equipes</h1>
-    <p class="muted-text" style="margin-bottom:20px;">Agrupamento por área — independente da linha de comando. Separadas por contrato porque você enxerga mais de um.</p>
-    ${ordenadas.map(([contratoId, equipes]) => `
-      <h3 style="margin:18px 0 10px;display:flex;align-items:center;gap:8px;">
-        ${esc(nomeContrato(contratoId) || "Corporativo (sem contrato)")}
-        <span class="badge team">${equipes.length} equipe${equipes.length===1?'':'s'}</span>
+    </div>`;
+  const blocos = chaves.map(chave => {
+    const doContrato = vivos.filter(u => (u.contrato_id || "") === chave);
+    const porEquipe = DB.equipes.slice().sort((a,b) => a.nome.localeCompare(b.nome))
+      .map(eq => [eq, doContrato.filter(u => u.equipe_id === eq.id)])
+      .filter(([, membros]) => membros.length);
+    const sem = doContrato.filter(u => !u.equipe_id);
+    if(!porEquipe.length && !sem.length) return "";
+    return `<h3 style="margin:18px 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${esc(nomeContrato(chave) || "Corporativo (sem contrato)")}
+        <span class="badge team">${doContrato.length} pessoa${doContrato.length===1?'':'s'}</span>
       </h3>
       <div style="display:flex;flex-direction:column;gap:14px;">
-        ${equipes.map(cartaoEquipe).join("")}
-        ${blocoSemEquipe(semEquipe.filter(u => (u.contrato_id || "") === contratoId))}
-      </div>`).join("") || `<p class="empty-hint">Nenhuma equipe cadastrada ainda.</p>`}
-    ${(() => {
-      // contratos que não têm equipe nenhuma, mas têm gente: entram como bloco próprio
-      const soltos = new Map();
-      semEquipe.filter(u => !grupos.has(u.contrato_id || "")).forEach(u => {
-        const chave = u.contrato_id || "";
-        if(!soltos.has(chave)) soltos.set(chave, []);
-        soltos.get(chave).push(u);
-      });
-      return [...soltos.entries()]
-        .sort((a,b) => (nomeContrato(a[0]) || "Corporativo (sem contrato)").localeCompare(nomeContrato(b[0]) || "Corporativo (sem contrato)"))
-        .map(([contratoId, pessoas]) => `<h3 style="margin:18px 0 10px;">${esc(nomeContrato(contratoId) || "Corporativo (sem contrato)")}</h3>
-          <div style="display:flex;flex-direction:column;gap:14px;">${blocoSemEquipe(pessoas)}</div>`).join("");
-    })()}`;
+        ${porEquipe.map(([eq, membros]) => cartao(eq, membros)).join("")}
+        ${sem.length ? cartao(null, sem) : ""}
+      </div>`;
+  }).join("");
+  return `<h1 style="margin-bottom:4px;">Equipes</h1>
+    <p class="muted-text" style="margin-bottom:20px;">Agrupamento por área — independente da linha de comando. Separadas por contrato porque você enxerga mais de um; as equipes padrão aparecem em todos.</p>
+    ${blocos || `<p class="empty-hint">Nenhuma equipe com gente ainda.</p>`}`;
 }
 function renderEquipesContent(cu){
   const semEquipe = DB.usuarios.filter(u => u.ativo !== false && !u.equipe_id);
