@@ -3599,6 +3599,23 @@ async function criarEquipe(){
   lastManualLoadAt = Date.now();
   loadAll();
 }
+async function criarEspecialidade(){
+  const campo = document.getElementById("esp-nova");
+  const nome = campo ? campo.value.trim() : "";
+  if(!nome){ toast("Informe o nome da nova especialidade."); return; }
+  if(DB.especialidades.some(e => (e.nome || "").trim().toLowerCase() === nome.toLowerCase())){
+    toast("Já existe uma especialidade com esse nome."); return;
+  }
+  // empresa_id vem do gatilho no banco, a partir de quem está criando
+  const { data, error } = await sb.from("especialidades").insert({ nome }).select().single();
+  if(error){ toast("Erro ao criar especialidade: " + error.message); return; }
+  DB.especialidades.push(data);
+  if(campo) campo.value = "";
+  toast(`Especialidade ${nome} criada.`);
+  render();
+  lastManualLoadAt = Date.now();
+  loadAll();
+}
 async function renomearEspecialidade(id){
   const campo = document.getElementById("esp-nome-" + id);
   const nome = campo ? campo.value.trim() : "";
