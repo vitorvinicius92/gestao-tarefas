@@ -1273,6 +1273,10 @@ function goSection(key){
   else if(key === "estrutura") go("estrutura");
   else if(key === "chat") go("chat");
   else if(key === "perfil") go("perfil");
+  // Qualquer tela nova cai aqui sem precisar lembrar desta lista. Foi
+  // esquecer esta linha que deixou "Funcionários simbólicos" sem ir a lugar
+  // nenhum: o menu chamava uma chave que a lista não conhecia.
+  else go(key);
 }
 function renderDashboard(cu){
   const tasks = tasksFor(cu.id).filter(t => !["recusada","pendente_aprovacao","cancelada"].includes(t.status));
