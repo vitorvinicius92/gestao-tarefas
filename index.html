@@ -614,6 +614,12 @@ let STATE = {
   painelContrato: "todos",
   orgContrato: "todos",
   editandoPessoa: null,
+  loteAberto: false,
+  lotePrevia: null,
+  loteTexto: "",
+  loteContrato: "",
+  loteLider: "",
+  loteEquipe: "",
   painelStatus: "todos",
   editarTarefaId: null,
   transferirTarefaId: null,
@@ -772,6 +778,8 @@ const SETORES = [
 ];
 function setorInfo(id){ return SETORES.find(s => s.id === id) || null; }
 function ehMestre(u){ return !!(u && u.is_mestre); }
+// Gestor: o mestre, ou quem ele marcou com o poder de distribuir trabalho.
+function ehGestor(u){ return !!(u && (u.is_mestre || u.pode_atribuir)); }
 function poderesDe(u){ return (u && u.poderes) ? u.poderes : []; }
 function temAlgumPoder(u){ return poderesDe(u).length > 0; }
 function getSubtreeIds(id){
@@ -1057,6 +1065,7 @@ function render(){
   else if(STATE.screen === "main") app.innerHTML = cu ? renderShell(cu, STATE.tab==='equipe'?'equipe':'minhas', STATE.tab==='equipe'?'Minha equipe':'Minhas tarefas', renderMain()) : renderMenu();
   else if(STATE.screen === "perfil") app.innerHTML = cu ? renderShell(cu, "perfil", "Meu perfil", renderPerfilContent()) : renderMenu();
   else if(STATE.screen === "equipes") app.innerHTML = cu ? renderShell(cu, "equipes", "Equipes", renderEquipesContent(cu)) : renderMenu();
+  else if(STATE.screen === "simbolicos") app.innerHTML = cu ? renderShell(cu, "simbolicos", "Funcionários simbólicos", renderSimbolicosContent(cu)) : renderMenu();
   else if(STATE.screen === "mapa") app.innerHTML = cu ? renderShell(cu, "mapa", "Mapa da Equipe", renderMapaEquipeContent(cu)) : renderMenu();
   else if(STATE.screen === "escala") app.innerHTML = cu ? renderShell(cu, "escala", "Minha Escala", renderEscalaContent(cu)) : renderMenu();
   else if(STATE.screen === "agenda") app.innerHTML = cu ? renderShell(cu, "agenda", "Agenda", renderAgendaContent(cu)) : renderMenu();
@@ -1184,7 +1193,8 @@ function renderShell(cu, activeKey, pageTitle, contentHtml){
       ...(hasTeam ? [{ key:"equipe", label:"Minha equipe", icon:"equipe" }] : []),
       ...(hasTeam ? [{ key:"mapa", label:"Mapa da Equipe", icon:"mapa" }] : []),
       { key:"org", label:"Organograma", icon:"org" },
-      { key:"equipes", label:"Equipes", icon:"equipes" }
+      { key:"equipes", label:"Equipes", icon:"equipes" },
+      ...(ehGestor(cu) ? [{ key:"simbolicos", label:"Funcionários simbólicos", icon:"equipe" }] : [])
     ]},
     { titulo:"Administração", itens:[
       ...(temAlgumPoder(cu) ? [{ key:"acoes", label:"Ações setoriais", icon:"acao" }] : []),
@@ -1472,7 +1482,7 @@ function orgCardHtml(u){
   return `<div class="org-card ${colorCls} ${reports.length?'has-children':''} ${stateCls}"${clickAttr}>
     <div class="org-card-icon">${iconContent}</div>
     <div class="org-card-text">
-      <div class="org-card-name">${esc(u.nome)}</div>
+      <div class="org-card-name">${esc(u.nome)}${u.simbolico ? ` <span class="badge muted" style="font-weight:700;" title="Lugar reservado: a pessoa ainda não criou conta">simbólico</span>` : ""}</div>
       <div class="org-card-role">${esc(u.cargo)}${espName ? ` · ${esc(espName)}` : ""}</div>
       ${eqName ? `<div class="org-card-team">${esc(eqName)}</div>` : ""}
     </div>
@@ -2996,6 +3006,299 @@ function renderEstruturaHierarquia(){
       </div>`;
     }).join("") || `<p class="empty-hint">Nenhuma pessoa cadastrada.</p>`}
   </div>`;
+}
+
+// ---------- Funcionários simbólicos (mestre e gestor) ----------
+function contratosQueGerencio(cu){
+  if(!cu) return [];
+  return DB.contratos.filter(c => c.ativo !== false && (
+    cu.is_mestre
+    || (cu.corporativo && c.empresa_id === cu.empresa_id)
+    || c.id === cu.contrato_id));
+}
+function renderSimbolicosContent(cu){
+  if(!ehGestor(cu)) return `<p class="empty-hint">Só o mestre e quem tem o poder de distribuir trabalho cadastram funcionário simbólico.</p>`;
+  const cts = contratosQueGerencio(cu);
+  const simb = DB.usuarios.filter(u => u.simbolico && u.ativo !== false)
+    .sort((a,b) => a.nome.localeCompare(b.nome));
+  const pessoas = DB.usuarios.filter(u => u.ativo !== false).sort((a,b) => a.nome.localeCompare(b.nome));
+  const linha = (u) => `<div class="card" style="padding:12px;">
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;">
+      ${avatarHtml(u,32)}
+      <div style="flex:1;min-width:160px;">
+        <div style="font-weight:800;font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${esc(u.nome)} <span class="badge muted">simbólico</span>${selo(u.contrato_id, cu)}
+        </div>
+        <div class="muted-text">${esc(u.cargo)}${equipeNome(u.equipe_id) ? " · " + esc(equipeNome(u.equipe_id)) : ""}${u.lider_id && getUser(u.lider_id) ? " · responde a " + esc(getUser(u.lider_id).nome) : ""}</div>
+        ${u.email ? `<div class="muted-text mono">${esc(u.email)}</div>` : ""}
+      </div>
+      <button class="small" onclick="abrirEditorPessoa('${u.id}')">Editar</button>
+      <button class="small ghost" aria-label="Remover" onclick="removerSimbolico('${u.id}')"><span style="color:var(--danger);">&#128465;</span></button>
+    </div>
+  </div>`;
+  return `<h1 style="margin-bottom:4px;">Funcionários simbólicos</h1>
+  <p class="muted-text" style="margin-bottom:16px;">Gente que aparece no organograma e nas equipes mas ainda não tem conta. Não entra no app, não recebe notificação e não tem poder nenhum. Quando a pessoa criar a conta, o app oferece esse perfil a ela — e tudo que estava aqui passa para a conta dela.</p>
+
+  <div class="card" style="margin-bottom:16px;">
+    <h3 style="margin:0 0 12px;">Novo funcionário simbólico</h3>
+    <label class="field-label" for="sb-nome">Nome completo</label>
+    <input id="sb-nome" placeholder="Nome e sobrenome, como a pessoa assina" style="min-height:44px;margin-bottom:10px;" />
+    <label class="field-label" for="sb-cargo">Cargo</label>
+    <input id="sb-cargo" placeholder="Ex: Técnico de Planejamento" style="min-height:44px;margin-bottom:10px;" />
+    <label class="field-label" for="sb-email">E-mail corporativo <span class="muted-text">(opcional, ajuda o app a reconhecer a pessoa depois)</span></label>
+    <input id="sb-email" type="email" placeholder="nome.sobrenome@plangecon.com.br" style="min-height:44px;margin-bottom:10px;" />
+    <label class="field-label" for="sb-contrato">Contrato</label>
+    <select id="sb-contrato" style="min-height:44px;margin-bottom:10px;">
+      ${cts.map(c => `<option value="${c.id}" ${c.id===cu.contrato_id?'selected':''}>${esc(c.nome)}</option>`).join("") || `<option value="">Nenhum contrato ao seu alcance</option>`}
+    </select>
+    <div class="row" style="gap:10px;flex-wrap:wrap;">
+      <div style="flex:1 1 200px;">
+        <label class="field-label" for="sb-lider">Responde a</label>
+        <select id="sb-lider" style="min-height:44px;margin-bottom:10px;">
+          <option value="">Topo da hierarquia (sem líder)</option>
+          ${pessoas.map(o => `<option value="${o.id}" ${o.id===cu.id?'selected':''}>${esc(o.nome)} — ${esc(o.cargo)}</option>`).join("")}
+        </select>
+      </div>
+      <div style="flex:1 1 160px;">
+        <label class="field-label" for="sb-equipe">Equipe</label>
+        <select id="sb-equipe" style="min-height:44px;margin-bottom:10px;">
+          <option value="">Sem equipe definida</option>
+          ${DB.equipes.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(e => `<option value="${e.id}">${esc(e.nome)}${e.padrao?" (padrão)":""}</option>`).join("")}
+        </select>
+      </div>
+      <div style="flex:1 1 160px;">
+        <label class="field-label" for="sb-esp">Especialidade</label>
+        <select id="sb-esp" style="min-height:44px;margin-bottom:10px;">
+          <option value="">Sem especialidade</option>
+          ${DB.especialidades.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <button id="sb-criar" class="primary" style="min-height:44px;" onclick="criarSimbolico()">Cadastrar funcionário simbólico</button>
+  </div>
+
+  ${renderLoteSimbolicos(cu, cts, pessoas)}
+
+  <h3 style="margin:0 0 10px;">Cadastrados ${simb.length ? `<span class="badge team">${simb.length}</span>` : ""}</h3>
+  <div style="display:flex;flex-direction:column;gap:10px;">
+    ${simb.map(linha).join("") || `<p class="empty-hint">Nenhum funcionário simbólico ainda.</p>`}
+  </div>`;
+}
+// ---------- Cadastro em lote ----------
+// Aceita tabulação (é o que sai ao colar do Excel) e ponto e vírgula. Vírgula
+// não serve: "Silva, João" quebraria no meio do nome.
+function separarLinhaLote(linha){
+  const bruto = linha.includes("\t") ? linha.split("\t") : linha.split(";");
+  return bruto.map(x => x.trim());
+}
+function pareceCabecalho(partes){
+  const n = normalizaTexto(partes[0] || "");
+  return n === "nome" || n === "nome completo";
+}
+function normalizaTexto(t){
+  return (t || "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/\s+/g, " ").trim();
+}
+function acharPorNome(lista, nome){
+  const alvo = normalizaTexto(nome);
+  if(!alvo) return null;
+  return lista.find(x => normalizaTexto(x.nome) === alvo)
+      || lista.find(x => normalizaTexto(x.nome).startsWith(alvo))
+      || null;
+}
+function renderLoteSimbolicos(cu, cts, pessoas){
+  if(!STATE.loteAberto){
+    return `<div class="card" style="margin-bottom:16px;">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:220px;">
+          <h3 style="margin:0 0 4px;">Cadastrar vários de uma vez</h3>
+          <p class="muted-text" style="margin:0;">Cole a lista da sua planilha e confira antes de gravar.</p>
+        </div>
+        <button class="small" style="min-height:44px;" onclick="STATE.loteAberto=true;render()">Abrir</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="card" style="margin-bottom:16px;">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <h3 style="margin:0;">Cadastrar vários de uma vez</h3>
+      <button class="small ghost" onclick="STATE.loteAberto=false;STATE.lotePrevia=null;STATE.loteTexto='';render()">Fechar</button>
+    </div>
+    <p class="muted-text" style="margin:0 0 10px;">Uma pessoa por linha, nesta ordem:
+      <strong>Nome completo · Cargo · E-mail · Equipe · Responde a</strong>.
+      Separe por tabulação (é o que sai ao colar do Excel) ou por ponto e vírgula.
+      Só o nome é obrigatório; o que faltar usa o que você escolher abaixo.</p>
+    <textarea id="lt-texto" rows="7" style="font-family:ui-monospace,monospace;font-size:12.5px;margin-bottom:10px;"
+      oninput="STATE.loteTexto=this.value"
+      placeholder="João Carlos Silva; Técnico de Planejamento; joao.silva@plangecon.com.br; Planejamento; Ana Souza&#10;Maria Aparecida Souza; Soldadora; ; Qualidade&#10;Pedro Henrique Alves; Mecânico">${esc(STATE.loteTexto || "")}</textarea>
+    <div class="row" style="gap:10px;flex-wrap:wrap;">
+      <div style="flex:1 1 180px;">
+        <label class="field-label" for="lt-contrato">Contrato de todos</label>
+        <select id="lt-contrato" style="min-height:44px;margin-bottom:10px;" onchange="STATE.loteContrato=this.value">
+          ${cts.map(c => `<option value="${c.id}" ${c.id===(STATE.loteContrato || cu.contrato_id)?'selected':''}>${esc(c.nome)}</option>`).join("") || `<option value="">Nenhum contrato ao seu alcance</option>`}
+        </select>
+      </div>
+      <div style="flex:1 1 180px;">
+        <label class="field-label" for="lt-lider">Respondem a, quando a linha não disser</label>
+        <select id="lt-lider" style="min-height:44px;margin-bottom:10px;" onchange="STATE.loteLider=this.value">
+          <option value="">Topo da hierarquia (sem líder)</option>
+          ${pessoas.map(o => `<option value="${o.id}" ${o.id===(STATE.loteLider || cu.id)?'selected':''}>${esc(o.nome)} — ${esc(o.cargo)}</option>`).join("")}
+        </select>
+      </div>
+      <div style="flex:1 1 160px;">
+        <label class="field-label" for="lt-equipe">Equipe, quando a linha não disser</label>
+        <select id="lt-equipe" style="min-height:44px;margin-bottom:10px;" onchange="STATE.loteEquipe=this.value">
+          <option value="">Sem equipe definida</option>
+          ${DB.equipes.slice().sort((a,b)=>a.nome.localeCompare(b.nome)).map(e => `<option value="${e.id}" ${e.id===STATE.loteEquipe?'selected':''}>${esc(e.nome)}${e.padrao?" (padrão)":""}</option>`).join("")}
+        </select>
+      </div>
+    </div>
+    <button class="small primary" style="min-height:44px;" onclick="conferirLote()">Conferir a lista</button>
+    ${renderPreviaLote()}
+  </div>`;
+}
+function conferirLote(){
+  const texto = (document.getElementById("lt-texto") || {}).value || STATE.loteTexto || "";
+  const contrato = (document.getElementById("lt-contrato") || {}).value || "";
+  const liderPadrao = (document.getElementById("lt-lider") || {}).value || null;
+  const equipePadrao = (document.getElementById("lt-equipe") || {}).value || null;
+  STATE.loteTexto = texto; STATE.loteContrato = contrato;
+  STATE.loteLider = liderPadrao || ""; STATE.loteEquipe = equipePadrao || "";
+  if(!contrato){ toast("Escolha o contrato."); return; }
+  const linhas = texto.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if(!linhas.length){ toast("Cole a lista primeiro."); return; }
+
+  const jaExistem = DB.usuarios.filter(u => u.ativo !== false);
+  const vistos = new Set();
+  const itens = [];
+  linhas.forEach((linha, i) => {
+    const partes = separarLinhaLote(linha);
+    if(i === 0 && pareceCabecalho(partes)) return;          // cabeçalho da planilha
+    const nome = partes[0] || "";
+    const cargo = partes[1] || "";
+    const email = (partes[2] || "").toLowerCase();
+    const nomeEquipe = partes[3] || "";
+    const nomeLider = partes[4] || "";
+    const problemas = [];
+    if(nome.split(/\s+/).filter(Boolean).length < 2)
+      problemas.push("falta o sobrenome — sem ele o app não reconhece a pessoa no cadastro");
+    const chave = normalizaTexto(nome);
+    if(vistos.has(chave)) problemas.push("repetida na própria lista");
+    vistos.add(chave);
+    const igual = acharPorNome(jaExistem, nome);
+    if(igual) problemas.push(`já existe no app${igual.simbolico ? " como simbólico" : ""}`);
+    if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) problemas.push("e-mail com formato estranho");
+    const equipe = nomeEquipe ? acharPorNome(DB.equipes, nomeEquipe) : null;
+    if(nomeEquipe && !equipe) problemas.push(`equipe "${nomeEquipe}" não existe`);
+    const lider = nomeLider ? acharPorNome(jaExistem, nomeLider) : null;
+    if(nomeLider && !lider) problemas.push(`"${nomeLider}" não foi encontrado como líder`);
+    itens.push({
+      nome, cargo: cargo || "Não definido", email: email || null,
+      equipe_id: equipe ? equipe.id : equipePadrao,
+      lider_id: lider ? lider.id : liderPadrao,
+      equipeMostrada: equipe ? equipe.nome : (equipePadrao ? equipeNome(equipePadrao) : ""),
+      liderMostrado: lider ? lider.nome : (liderPadrao && getUser(liderPadrao) ? getUser(liderPadrao).nome : ""),
+      problemas, incluir: problemas.length === 0
+    });
+  });
+  STATE.lotePrevia = { contrato, itens };
+  render();
+}
+function renderPreviaLote(){
+  const prev = STATE.lotePrevia;
+  if(!prev) return "";
+  const bons = prev.itens.filter(i => i.incluir).length;
+  return `<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
+    <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <h3 style="margin:0;">Prévia — ${prev.itens.length} linha${prev.itens.length===1?'':'s'}, ${bons} marcada${bons===1?'':'s'} para cadastrar</h3>
+      <button class="small ghost" onclick="STATE.lotePrevia=null;render()">Descartar</button>
+    </div>
+    <p class="muted-text" style="margin:0 0 10px;">As linhas com problema vêm desmarcadas. Você pode marcar mesmo assim — nada aqui impede, só avisa.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      ${prev.itens.map((it, i) => `<div class="card" style="padding:10px;${it.problemas.length?'border-color:#ecd8a0;background:var(--warn-bg);':''}">
+        <label class="row" style="gap:10px;align-items:flex-start;cursor:pointer;">
+          <input type="checkbox" style="width:auto;min-height:22px;margin-top:2px;" ${it.incluir?'checked':''}
+            onchange="STATE.lotePrevia.itens[${i}].incluir=this.checked;render()" />
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;font-size:13px;">${esc(it.nome) || "<sem nome>"}</div>
+            <div class="muted-text">${esc(it.cargo)}${it.equipeMostrada?` · ${esc(it.equipeMostrada)}`:""}${it.liderMostrado?` · responde a ${esc(it.liderMostrado)}`:""}${it.email?` · ${esc(it.email)}`:""}</div>
+            ${it.problemas.length ? `<div style="font-size:11.5px;color:var(--warn-text);font-weight:700;margin-top:4px;">&#9888; ${it.problemas.map(esc).join(" · ")}</div>` : ""}
+          </div>
+        </label>
+      </div>`).join("")}
+    </div>
+    <button id="lt-gravar" class="primary" style="min-height:44px;margin-top:12px;" ${bons?'':'disabled'}
+      onclick="gravarLote()">Cadastrar ${bons} funcionário${bons===1?'':'s'} simbólico${bons===1?'':'s'}</button>
+  </div>`;
+}
+async function gravarLote(){
+  const cu = currentUser();
+  const prev = STATE.lotePrevia;
+  if(!prev || !ehGestor(cu)) return;
+  const escolhidos = prev.itens.filter(i => i.incluir && i.nome.trim());
+  if(!escolhidos.length){ toast("Nenhuma linha marcada."); return; }
+  const empresa = (contratoDe(prev.contrato) || {}).empresa_id || null;
+  const linhas = escolhidos.map(i => ({
+    nome: i.nome.trim(), cargo: i.cargo, email: i.email, simbolico: true,
+    contrato_id: prev.contrato, empresa_id: empresa,
+    equipe_id: i.equipe_id || null, lider_id: i.lider_id || null, criado_por: cu.id,
+    ...(crypto.randomUUID ? { id: crypto.randomUUID() } : {})
+  }));
+  const btn = document.getElementById("lt-gravar");
+  if(btn){ btn.disabled = true; btn.textContent = "Cadastrando…"; }
+  const { error } = await sb.from("usuarios").insert(linhas);
+  if(error){
+    if(btn){ btn.disabled = false; btn.textContent = "Tentar de novo"; }
+    toast("Não consegui cadastrar: " + error.message);
+    return;
+  }
+  STATE.lotePrevia = null; STATE.loteTexto = "";
+  await loadAll();
+  toast(`${linhas.length} funcionário(s) simbólico(s) no organograma.`);
+  render();
+}
+
+async function criarSimbolico(){
+  const cu = currentUser();
+  if(!ehGestor(cu)){ toast("Você não tem esse poder."); return; }
+  const v = id => (document.getElementById(id)||{}).value || "";
+  const nome = v("sb-nome").trim();
+  const cargo = v("sb-cargo").trim();
+  const contrato = v("sb-contrato");
+  if(!nome || nome.split(/\s+/).length < 2){ toast("Escreva nome e sobrenome — é o que o app usa para reconhecer a pessoa depois."); return; }
+  if(!cargo){ toast("Informe o cargo."); return; }
+  if(!contrato){ toast("Escolha o contrato."); return; }
+  const btn = document.getElementById("sb-criar");
+  if(btn){ btn.disabled = true; btn.textContent = "Cadastrando…"; }
+  const linha = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : null),
+    nome, cargo, simbolico: true, contrato_id: contrato,
+    empresa_id: (contratoDe(contrato) || {}).empresa_id || null,
+    email: v("sb-email").trim().toLowerCase() || null,
+    lider_id: v("sb-lider") || null,
+    equipe_id: v("sb-equipe") || null,
+    especialidade_id: v("sb-esp") || null,
+    criado_por: cu.id
+  };
+  if(!linha.id){ delete linha.id; }
+  const { error } = await sb.from("usuarios").insert(linha);
+  if(btn){ btn.disabled = false; btn.textContent = "Cadastrar funcionário simbólico"; }
+  if(error){ toast("Não consegui cadastrar: " + error.message); return; }
+  ["sb-nome","sb-cargo","sb-email"].forEach(i => { const e = document.getElementById(i); if(e) e.value = ""; });
+  await loadAll();
+  toast(`${nome.split(" ")[0]} entrou no organograma como simbólico.`);
+  render();
+}
+async function removerSimbolico(id){
+  const u = getUser(id); if(!u) return;
+  const comTarefas = DB.tarefas.filter(t => t.atribuido_a === id).length;
+  const liderados = DB.usuarios.filter(x => x.lider_id === id && x.ativo !== false).length;
+  let aviso = `Remover ${u.nome} do organograma?`;
+  if(comTarefas) aviso += `\n\n${comTarefas} tarefa(s) ficariam sem responsável.`;
+  if(liderados) aviso += `\n\n${liderados} pessoa(s) ficariam sem líder.`;
+  if(!confirm(aviso)) return;
+  const { error } = await sb.from("usuarios").delete().eq("id", id);
+  if(error){ toast("Não consegui remover: " + error.message); return; }
+  await loadAll(); toast("Removido."); render();
 }
 
 // ---------- Editor completo de pessoa (somente mestre) ----------
@@ -5295,7 +5598,7 @@ function renderEquipesPorContrato(cu, semEquipe){
       </div>
       <div class="equipe-members">
         ${membros.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
-          <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}</div><div class="muted-text">${esc(m.cargo)}</div></div>
+          <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}${m.simbolico ? ` <span class="badge muted">simbólico</span>` : ""}</div><div class="muted-text">${esc(m.cargo)}</div></div>
           ${especialidadeNome(m.especialidade_id) ? `<span class="badge accent">${esc(especialidadeNome(m.especialidade_id))}</span>` : ""}
         </div>`).join("")}
       </div>
@@ -5337,7 +5640,7 @@ function renderEquipesContent(cu){
           </div>
           <div class="equipe-members">
             ${membros.length ? membros.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
-              <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}</div><div class="muted-text">${esc(m.cargo)}</div></div>
+              <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}${m.simbolico ? ` <span class="badge muted">simbólico</span>` : ""}</div><div class="muted-text">${esc(m.cargo)}</div></div>
               ${especialidadeNome(m.especialidade_id) ? `<span class="badge accent">${esc(especialidadeNome(m.especialidade_id))}</span>` : ""}
             </div>`).join("") : `<p class="empty-hint" style="padding:10px 0;">Ninguém nessa equipe ainda.</p>`}
           </div>
@@ -5350,7 +5653,7 @@ function renderEquipesContent(cu){
         </div>
         <div class="equipe-members">
           ${semEquipe.map(m => `<div class="equipe-member-row">${avatarHtml(m,30)}
-            <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}</div><div class="muted-text">${esc(m.cargo)}</div></div>
+            <div style="flex:1;"><div style="font-weight:700;font-size:13px;">${esc(m.nome)}${m.simbolico ? ` <span class="badge muted">simbólico</span>` : ""}</div><div class="muted-text">${esc(m.cargo)}</div></div>
             ${especialidadeNome(m.especialidade_id) ? `<span class="badge accent">${esc(especialidadeNome(m.especialidade_id))}</span>` : ""}
           </div>`).join("")}
         </div>
@@ -5377,10 +5680,10 @@ function renderLoginForm(){
     <p style="text-align:center;font-size:13px;">Ainda não tem acesso? <button class="link-btn" onclick="abrirCadastro()">Criar conta</button></p>
   `;
 }
-let CADASTRO = { carregando:false, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[] };
+let CADASTRO = { carregando:false, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[], simbolico:null, candidato:null, jaPerguntei:{} };
 async function abrirCadastro(){
   STATE.authMode = "signup";
-  CADASTRO = { carregando:true, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[] };
+  CADASTRO = { carregando:true, erro:null, empresas:[], contratos:[], lideres:[], equipes:[], especialidades:[], simbolico:null, candidato:null, jaPerguntei:{} };
   render();
   const [emp, ctr] = await Promise.all([
     sb.rpc("empresas_para_cadastro"),
@@ -5419,6 +5722,8 @@ function cadastroEmpresaMudou(){
 }
 async function cadastroContratoMudou(){
   const contratoId = (document.getElementById("su-contrato")||{}).value || "";
+  CADASTRO.simbolico = null; CADASTRO.candidato = null; CADASTRO.jaPerguntei = {};
+  pintarConviteSimbolico();
   const lider = document.getElementById("su-lider");
   const equipe = document.getElementById("su-equipe");
   const espec = document.getElementById("su-especialidade");
@@ -5448,6 +5753,84 @@ async function cadastroContratoMudou(){
   espec.innerHTML = opcoesCadastro(CADASTRO.especialidades, "Sem especialidade definida");
   lider.disabled = equipe.disabled = espec.disabled = false;
 }
+let buscaSimbolicoTimer = null;
+function agendarBuscaSimbolico(){
+  clearTimeout(buscaSimbolicoTimer);
+  buscaSimbolicoTimer = setTimeout(procurarSimbolico, 600);
+}
+// Procura um perfil simbólico parecido assim que dá para reconhecer a pessoa:
+// contrato escolhido e nome com sobrenome. Quem decide é o banco; aqui só mostra.
+function campoCadastro(id){ return ((document.getElementById(id)||{}).value || "").trim(); }
+function chaveCadastro(){
+  return [campoCadastro("su-contrato"), campoCadastro("su-nome").toLowerCase()].join("|");
+}
+async function procurarSimbolico(){
+  if(CADASTRO.simbolico) return;                       // já assumiu um
+  const contrato = campoCadastro("su-contrato");
+  const nome = campoCadastro("su-nome");
+  if(!contrato || nome.split(/\s+/).filter(Boolean).length < 2){ CADASTRO.candidato = null; pintarConviteSimbolico(); return; }
+  const chave = chaveCadastro();
+  if(CADASTRO.jaPerguntei[chave]) return;              // já disse que não é ele
+  const { data, error } = await sb.rpc("procurar_perfil_simbolico", {
+    p_contrato: contrato, p_nome: nome, p_cargo: campoCadastro("su-cargo") || null,
+    p_email: campoCadastro("su-email") || null });
+  if(error) return;
+  // a resposta chega depois: se nesse meio tempo a pessoa recusou, trocou de
+  // contrato ou já assumiu um perfil, o que vale é a decisão dela
+  if(CADASTRO.simbolico || CADASTRO.jaPerguntei[chave] || chave !== chaveCadastro()) return;
+  CADASTRO.candidato = (data || [])[0] || null;
+  pintarConviteSimbolico();
+}
+function pintarConviteSimbolico(){
+  const box = document.getElementById("su-simbolico");
+  if(!box) return;
+  if(CADASTRO.simbolico){
+    const p = CADASTRO.simbolico;
+    box.innerHTML = `<div class="card" style="background:var(--ok-bg);border-color:#bfe0c8;padding:12px;margin-bottom:10px;">
+      <p style="margin:0;font-size:12.5px;"><strong>Você está assumindo o perfil de ${esc(p.nome)}.</strong>
+      Cargo, equipe, especialidade e líder já vieram preenchidos — corrija o que estiver diferente.</p>
+      <button class="link-btn" style="margin-top:6px;" onclick="recusarSimbolico()">Não sou essa pessoa</button>
+    </div>`;
+    return;
+  }
+  const c = CADASTRO.candidato;
+  if(!c){ box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="card" style="background:var(--info-bg);border-color:#c9dcea;padding:12px;margin-bottom:10px;">
+    <p style="margin:0 0 4px;font-size:12.5px;"><strong>Encontramos um perfil parecido com o seu no TaskVini.</strong></p>
+    <p style="margin:0 0 8px;font-size:12.5px;">${esc(c.nome)} — ${esc(c.cargo)}${c.equipe?` · ${esc(c.equipe)}`:""}${c.lider?` · responde a ${esc(c.lider)}`:""}.
+    Alguém já deixou seu lugar montado no organograma. Quer assumir esse perfil?</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;">
+      <button class="small primary" style="min-height:40px;" onclick="aceitarSimbolico()">Sim, sou eu</button>
+      <button class="small ghost" style="min-height:40px;" onclick="recusarSimbolico()">Não, criar do zero</button>
+    </div>
+  </div>`;
+}
+function aceitarSimbolico(){
+  const c = CADASTRO.candidato;
+  if(!c) return;
+  CADASTRO.simbolico = c;
+  CADASTRO.candidato = null;
+  // o formulário já vem preenchido com o que o perfil tinha; tudo editável
+  const porNome = (selId, nome) => {
+    const sel = document.getElementById(selId);
+    if(!sel || !nome) return;
+    const op = [...sel.options].find(o => o.text === nome || o.text.startsWith(nome + " —"));
+    if(op) sel.value = op.value;
+  };
+  const cargo = document.getElementById("su-cargo");
+  if(cargo && !cargo.value.trim()) cargo.value = c.cargo || "";
+  porNome("su-equipe", c.equipe);
+  porNome("su-especialidade", c.especialidade);
+  porNome("su-lider", c.lider);
+  pintarConviteSimbolico();
+  toast("Perfil assumido. Confira os campos antes de finalizar.");
+}
+function recusarSimbolico(){
+  CADASTRO.jaPerguntei[chaveCadastro()] = true;
+  CADASTRO.simbolico = null;
+  CADASTRO.candidato = null;
+  pintarConviteSimbolico();
+}
 function renderSignupForm(){
   const carregando = CADASTRO.carregando;
   return `
@@ -5463,9 +5846,11 @@ function renderSignupForm(){
       <option value="">${carregando ? "Carregando…" : "Escolha a empresa primeiro"}</option>
     </select>
     <label class="field-label" for="su-nome">Nome completo</label>
-    <input id="su-nome" style="margin-bottom:10px;" />
+    <input id="su-nome" style="margin-bottom:10px;" placeholder="Nome e sobrenome"
+      oninput="agendarBuscaSimbolico()" onblur="procurarSimbolico()" />
+    <div id="su-simbolico"></div>
     <label class="field-label" for="su-cargo">Cargo</label>
-    <input id="su-cargo" style="margin-bottom:10px;" />
+    <input id="su-cargo" style="margin-bottom:10px;" onblur="procurarSimbolico()" />
     <label class="field-label" for="su-equipe">Equipe</label>
     <select id="su-equipe" style="min-height:44px;margin-bottom:10px;" disabled>
       <option value="">Escolha o contrato primeiro</option>
@@ -5479,7 +5864,8 @@ function renderSignupForm(){
       <option value="">Escolha o contrato primeiro</option>
     </select>
     <label class="field-label" for="su-email">E-mail</label>
-    <div class="input-icon-wrap"><span class="icon-left">&#9993;</span><input id="su-email" type="email" /></div>
+    <p class="muted-text" style="margin:0 0 6px;">Use o e-mail corporativo, se você tiver um.</p>
+    <div class="input-icon-wrap"><span class="icon-left">&#9993;</span><input id="su-email" type="email" onblur="procurarSimbolico()" /></div>
     <label class="field-label" for="su-senha">Senha</label>
     <div class="input-icon-wrap"><span class="icon-left">&#128274;</span><input id="su-senha" type="password" /><button type="button" class="icon-right" onclick="togglePasswordVisibility('su-senha', this)" aria-label="Mostrar senha">&#128065;</button></div>
     <button id="su-btn" class="btn-cta" style="margin-top:4px;margin-bottom:10px;" onclick="doSignup()">Criar conta &#8594;</button>
@@ -5525,7 +5911,8 @@ async function doSignup(){
   const { data, error } = await sb.auth.signUp({
     email, password: senha,
     options: { data: { nome, cargo, lider_id: liderId, equipe_id: equipeId,
-                       especialidade_id: especialidadeId, empresa_id: empresaId, contrato_id: contratoId } }
+                       especialidade_id: especialidadeId, empresa_id: empresaId, contrato_id: contratoId,
+                       simbolico_id: CADASTRO.simbolico ? CADASTRO.simbolico.id : null } }
   });
   if(btn){ btn.disabled = false; btn.innerHTML = "Criar conta &#8594;"; }
   if(error){ toast("Erro ao criar conta: " + error.message); return; }
